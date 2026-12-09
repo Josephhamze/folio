@@ -2,6 +2,7 @@
 
 "%@ pages" = "Pages de %@";
 "%lld of %lld" = "%lld sur %lld";
+"1. In Files, touch and hold a PDF.\n2. Choose Get Info.\n3. Next to Always Open With, choose Folio.\n4. Choose Always Open PDF Document Files." = "1. Dans Fichiers, maintenez le doigt sur un PDF.\n2. Choisissez Lire les informations.\n3. À côté de Toujours ouvrir avec, choisissez Folio.\n4. Choisissez de l’appliquer à tous les documents PDF.";
 "A photo or scan of it on white paper" = "Une photo ou un scan sur papier blanc";
 "Actual Size" = "Taille réelle";
 "Add Date" = "Ajouter la date";
@@ -68,7 +69,6 @@
 "Hold still" = "Ne bougez plus";
 "Home" = "Accueil";
 "Image" = "Image";
-"In Files, touch and hold any PDF, choose Get Info, and next to Always Open With choose Folio. Then choose Always Open PDF Document Files." = "Dans Fichiers, maintenez le doigt sur un PDF, choisissez Lire les informations, puis Folio dans Toujours ouvrir avec. Choisissez ensuite de l’appliquer à tous les documents PDF.";
 "Initial" = "Parapher";
 "Initials" = "Initiales";
 "Insert Blank Page" = "Insérer une page vierge";

@@ -2,6 +2,7 @@
 
 "%@ pages" = "%@ 的页面";
 "%lld of %lld" = "第 %lld 个，共 %lld 个";
+"1. In Files, touch and hold a PDF.\n2. Choose Get Info.\n3. Next to Always Open With, choose Folio.\n4. Choose Always Open PDF Document Files." = "1. 在“文件”App 中，按住任一 PDF。\n2. 选取“显示简介”。\n3. 在“始终打开方式”中选取 Folio。\n4. 选择应用于所有 PDF 文稿。";
 "A photo or scan of it on white paper" = "白纸上的照片或扫描件";
 "Actual Size" = "实际大小";
 "Add Date" = "添加日期";
@@ -68,7 +69,6 @@
 "Hold still" = "请保持不动";
 "Home" = "主页";
 "Image" = "图像";
-"In Files, touch and hold any PDF, choose Get Info, and next to Always Open With choose Folio. Then choose Always Open PDF Document Files." = "在“文件”App 中，按住任一 PDF，选取“显示简介”，然后在“始终打开方式”中选取 Folio，并应用于所有 PDF 文稿。";
 "Initial" = "姓名缩写";
 "Initials" = "姓名缩写";
 "Insert Blank Page" = "插入空白页";

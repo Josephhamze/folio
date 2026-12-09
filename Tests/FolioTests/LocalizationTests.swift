@@ -21,7 +21,8 @@ final class LocalizationTests: XCTestCase {
         }
         for english in french.keys {
             for part in english.split(separator: specifier) {
-                XCTAssertNotNil(sources.range(of: part), "“\(english)” isn't in Folio's code")
+                // A line break in the English is \n in the code.
+                XCTAssertNotNil(sources.range(of: part.replacing("\n", with: "\\n")), "“\(english)” isn't in Folio's code")
             }
         }
     }

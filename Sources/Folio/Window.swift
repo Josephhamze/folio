@@ -539,7 +539,7 @@ struct DocumentView: View {
                 Button("Open Files") { UIApplication.shared.open(URL(string: "shareddocuments://")!) }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("In Files, touch and hold any PDF, choose Get Info, and next to Always Open With choose Folio. Then choose Always Open PDF Document Files.")
+                Text("1. In Files, touch and hold a PDF.\n2. Choose Get Info.\n3. Next to Always Open With, choose Folio.\n4. Choose Always Open PDF Document Files.")
             }
             // The inspector only ever closes the panes: once in a while, as a document opened, it set them shown without
             // showing them, and the next tap on Pages hid them.
@@ -577,7 +577,17 @@ struct DocumentView: View {
             // in, so the note isn't on it, and a file made earlier is one opened after the new one failed to be made.
             .task {
                 defer { covered = false }
-                guard let making = Self.making else { return }
+                guard let making = Self.making else {
+                    // The first document to open offers, once, to make Folio the default PDF app, as the Mac does at first
+                    // launch: iOS can't tell an app whether it is. Once it's done opening: UIKit holds back an alert over a
+                    // controller still coming.
+                    if !UserDefaults.standard.bool(forKey: "askedToBeDefault") {
+                        UserDefaults.standard.set(true, forKey: "askedToBeDefault")
+                        _ = await topController()
+                        guidingDefault = true
+                    }
+                    return
+                }
                 Self.making = nil
                 guard let made = try? url?.resourceValues(forKeys: [.creationDateKey]).creationDate, made > .now - 60 else { return }
                 switch making {

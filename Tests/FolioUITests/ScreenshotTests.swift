@@ -5,6 +5,22 @@ import XCTest
 final class ScreenshotTests: XCTestCase {
     private let app = XCUIApplication()
 
+    /// Folio's offer to be the default PDF app, made once as the first document opens, stays away but where it's tested.
+    override func setUp() {
+        app.launchArguments = ["-askedToBeDefault", "YES"]
+    }
+
+    /// The first document to open offers to make Folio the default PDF app, and none does after, Folio launched again.
+    func testOffersOnceToBeTheDefaultPDFApp() {
+        app.launchArguments = []
+        openSample()
+        let offer = app.alerts["Make Default PDF App"]
+        XCTAssert(offer.waitForExistence(timeout: 20))
+        offer.buttons["Cancel"].tap()
+        openSample()
+        XCTAssertFalse(offer.waitForExistence(timeout: 10))
+    }
+
     /// The App Store's screenshots, which `./build.sh screenshots` takes: a sample marked up and signed, the signature pad,
     /// the launch screen, the organizer full of a longer sample's pages, and the sample redacted.
     func testScreenshots() {
