@@ -38,6 +38,7 @@ The key made the certificate and the profile through the App Store Connect API. 
 - **Privacy policy URL:** https://github.com/Josephhamze/folio/blob/main/PRIVACY.md
 - **Copyright:** 2026 Alpha PMS FZCO
 - **What's New** (1.0): First release on iPhone and iPad.
+- **What's New** (1.0.1): Make Folio your default PDF app: the first time you open a document, Folio shows how in four short steps, so the PDFs you tap in Files open in Folio. Tools › Make Default PDF App shows the steps again at any time.
 
 ### Description
 
