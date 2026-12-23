@@ -364,6 +364,19 @@ final class TouchTests: XCTestCase {
         XCTAssertEqual(doc.pdf.pageCount, 2)
     }
 
+    /// A file's pages show in the document they're put in, and their links go to their pages there.
+    func testInsertedPagesShowAndKeepTheirLinks() throws {
+        let file = FolioDocument(pdf: makePDF([["Contents"], ["Chapter"]])), link = PDFAnnotation(bounds: CGRect(x: 72, y: 700, width: 90, height: 20), forType: .link, withProperties: nil)
+        link.action = PDFActionGoTo(destination: PDFDestination(page: file.pages[1], at: CGPoint(x: 0, y: 700)))
+        file.add(link, to: file.pages[0], name: "Add Link")
+        let doc = FolioDocument(pdf: makePDF([["First"]]))
+        doc.insert(FolioDocument.pages(from: try file.snapshot(contentType: .pdf), isPDF: true), at: 1)
+        for pdf in [doc.pdf, PDFDocument(data: try doc.snapshot(contentType: .pdf))!] {
+            for page in 1...2 { XCTAssertGreaterThan(darkShare(of: try XCTUnwrap(shown(pdf.page(at: page)!, dpi: 72)), in: CGRect(x: 72, y: 60, width: 60, height: 20)), 0.05) }
+            XCTAssertEqual(pdf.page(at: 1)!.annotations.first { $0.type == "Link" }?.target?.page.map(pdf.index(for:)), 2)
+        }
+    }
+
     /// Flattened marks, those a file came with and new ones, are part of their page, in the window and once saved.
     func testFlattenedMarksArePartOfThePage() async throws {
         let first = FolioDocument(pdf: makePDF([["One"], ["Two"]])), box = shape(.rect, from: CGPoint(x: 100, y: 100), to: CGPoint(x: 200, y: 160), color: .black)
@@ -382,6 +395,49 @@ final class TouchTests: XCTestCase {
             XCTAssertGreaterThan(darkShare(of: try XCTUnwrap(shown(pages[0], dpi: 72)), in: typed), 0.05)
             XCTAssertGreaterThan(darkShare(of: try XCTUnwrap(shown(pages[1], dpi: 72)), in: CGRect(x: 100, y: 792 - 160, width: 100, height: 60).insetBy(dx: 2, dy: 2)), 0.99)
         }
+    }
+
+    /// Reduce File Size keeps a scan as a smaller picture, with its words, marks, and the bookmark and link that go to it, and
+    /// undoes. A page of text stays as it is, and a document of nothing else can't be reduced.
+    func testReduceFileSizeShrinksAScan() async throws {
+        let letter = CGRect(x: 0, y: 0, width: 612, height: 792), format = UIGraphicsImageRendererFormat()
+        format.scale = 300 / 72
+        // Paper's grain, as a camera sees it, which is what makes a scan heavy.
+        let grain = CIFilter(name: "CIRandomGenerator")!.outputImage!.cropped(to: CGRect(x: 0, y: 0, width: 2550, height: 3300))
+        let paper = UIImage(cgImage: CIContext().createCGImage(grain, from: grain.extent)!)
+        let scan = UIGraphicsImageRenderer(bounds: letter, format: format).image { context in
+            UIColor.white.setFill()
+            context.fill(letter)
+            paper.draw(in: letter, blendMode: .normal, alpha: 0.15)
+            "Cement 50 bags".draw(at: CGPoint(x: 100, y: 200), withAttributes: [.font: UIFont(name: "Helvetica", size: 24)!])
+        }.cgImage!
+        let blank = makePDF([[]]), words = [(text: "Cement 50 bags", box: CGRect(x: 100.0 / 612, y: 568.0 / 792, width: 170.0 / 612, height: 24.0 / 792))]
+        let first = FolioDocument(pdf: makePDF([["Words"]]))
+        first.pdf.insert(try XCTUnwrap(rebuilt(blank.page(at: 0)!, text: words, over: asJPEG(scan))), at: 1)
+        first.add(shape(.oval, from: CGPoint(x: 100, y: 100), to: CGPoint(x: 200, y: 160), color: .red), to: first.pages[1], name: "Add Shape")
+        first.addBookmark(to: first.pages[1], label: "Scan")
+        let doc = FolioDocument(pdf: PDFDocument(data: try first.snapshot(contentType: .pdf))!), page = doc.pages[1], undo = UndoManager()
+        let place = try XCTUnwrap(doc.pdf.findString("50 bags", withOptions: []).first).bounds(for: page)
+        undo.groupsByEvent = false
+        doc.undo = undo
+        undo.beginUndoGrouping()
+        let sizes = await doc.reduceFileSize()
+        undo.endUndoGrouping()
+        let (before, after) = try XCTUnwrap(sizes)
+        print("Reduce File Size on iOS: \(before) → \(after)")
+        XCTAssertLessThan(after, before / 2)
+        for pdf in [doc.pdf, PDFDocument(data: try doc.snapshot(contentType: .pdf))!] {
+            let found = pdf.findString("50 bags", withOptions: []), now = try XCTUnwrap(found.first).bounds(for: pdf.page(at: 1)!)
+            XCTAssertEqual(found.first?.pages, [pdf.page(at: 1)!])
+            for (a, b) in [(now.minX, place.minX), (now.maxX, place.maxX), (now.minY, place.minY), (now.maxY, place.maxY)] { XCTAssertEqual(a, b, accuracy: 2) }
+            XCTAssertEqual(pdf.page(at: 1)?.annotations.map(\.type), ["Circle"])
+            XCTAssertEqual(pdf.outlineRoot?.child(at: 0)?.destination?.page.map(pdf.index(for:)), 1)
+            XCTAssertGreaterThan(darkShare(of: try XCTUnwrap(shown(pdf.page(at: 1)!, dpi: 72)), in: CGRect(x: 100, y: 200, width: 170, height: 24)), 0.05)
+        }
+        undo.undo()
+        XCTAssertIdentical(doc.pages[1], page)
+        let text = await FolioDocument(pdf: makePDF([["Words"]])).reduceFileSize()
+        XCTAssertNil(text)
     }
 
     /// Find lists its matches in the panes, and one chosen shows on its page, with iPhone's panes out of the way.

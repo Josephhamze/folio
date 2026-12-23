@@ -370,6 +370,51 @@ final class ToolsTests: XCTestCase {
         XCTAssertTrue(PDFDocument(data: try doc.snapshot(contentType: .pdf))!.isEncrypted)
     }
 
+    /// A scan is only a picture, with or without the words read from it under it, whole or in a drawing of its own; a page with
+    /// words that show, or a line drawn over its picture, isn't.
+    func testOnlyPicturesOfAPage() async throws {
+        let scan = scannedPDF([["Invoice 2026-117"]]), page = try XCTUnwrap(scan.page(at: 0)), bytes = try XCTUnwrap(page.pageRef.flatMap(pictureBytes))
+        XCTAssertGreaterThan(bytes, 1000)
+        XCTAssertLessThan(bytes, try XCTUnwrap(scan.dataRepresentation()).count)
+        let words = [(text: "Invoice 2026-117", box: CGRect(x: 0.1, y: 0.85, width: 0.3, height: 0.03))]
+        XCTAssertNotNil(rebuilt(page, text: words, over: render(page, dpi: 72))?.pageRef.flatMap(pictureBytes))
+        // Drawn from another file, its picture is inside a drawing of its own.
+        let drawn = { (more: (CGContext) -> Void) -> CGPDFPage in
+            let data = NSMutableData()
+            var box = page.bounds(for: .mediaBox)
+            let context = CGContext(consumer: CGDataConsumer(data: data)!, mediaBox: &box, nil)!
+            context.beginPDFPage(nil)
+            context.drawPDFPage(page.pageRef!)
+            more(context)
+            context.endPDFPage()
+            context.closePDF()
+            return PDFDocument(data: data as Data)!.page(at: 0)!.pageRef!
+        }
+        XCTAssertNotNil(pictureBytes(of: drawn { _ in }))
+        XCTAssertNil(pictureBytes(of: drawn { $0.stroke(CGRect(x: 100, y: 100, width: 50, height: 50)) }))
+        XCTAssertNil(pictureBytes(of: drawn { CTLineDraw(CTLineCreateWithAttributedString(NSAttributedString(string: "Paid")), $0) }))
+        XCTAssertNil(makePDF([["Words"]]).page(at: 0)?.pageRef.flatMap(pictureBytes))
+        XCTAssertNil(makePDF([[]]).page(at: 0)?.pageRef.flatMap(pictureBytes))
+    }
+
+    /// A page's words go back under a picture of it where they were, those in a table's columns too.
+    func testLinesGoBackWhereTheyWere() throws {
+        let row = [("Cement in bags", 72.0, 100.0), ("50", 300, 15), ("$500.00", 480, 50)]
+        let page = try XCTUnwrap(rebuilt(XCTUnwrap(makePDF([[]]).page(at: 0)), text: row.map { (text: $0.0, box: CGRect(x: $0.1 / 612, y: 0.85, width: $0.2 / 612, height: 0.02)) }))
+        let again = try XCTUnwrap(rebuilt(page, text: XCTUnwrap(page.lines), over: render(page, dpi: 72)))
+        for word in ["bags", "50", "$500.00"] {
+            let (was, now) = try (XCTUnwrap(place(of: word, on: page)), XCTUnwrap(place(of: word, on: again)))
+            for (a, b) in [(was.minX, now.minX), (was.maxX, now.maxX), (was.midY, now.midY)] { XCTAssertEqual(a, b, accuracy: 1, word) }
+        }
+    }
+
+    /// Where the page's document finds these words on it.
+    private func place(of words: String, on page: PDFPage) -> CGRect? {
+        let pdf = PDFDocument()
+        pdf.insert(page, at: 0)
+        return pdf.findString(words, withOptions: []).first?.bounds(for: page)
+    }
+
     /// Flattening makes the marks and filled fields part of their page, which looks as it did, turned and cropped too, in the
     /// window and the saved file. A link, a note, a bookmark, the words and a page without marks stay as they were, and it undoes.
     func testFlattenMakesMarksPartOfThePage() async throws {
@@ -533,7 +578,7 @@ final class ToolsTests: XCTestCase {
     /// A page holding a 3840 by 2160 photo.
     private func photoPDF() -> PDFDocument {
         let pdf = PDFDocument()
-        pdf.insert(FolioDocument.pages(from: [URL(fileURLWithPath: "/System/Library/Wallpapers/.default/DefaultAerial.jpg")])[0], at: 0)
+        pdf.insert(FolioDocument.pages(from: [URL(fileURLWithPath: "/System/Library/Wallpapers/.default/DefaultAerial.jpg")]).pages[0], at: 0)
         return pdf
     }
 

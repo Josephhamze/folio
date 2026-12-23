@@ -72,9 +72,7 @@ extension FolioApp {
     /// A new document of these pages, or none for Cancel, which gave none.
     private static func document(of pages: [PDFPage]) throws -> FolioDocument {
         guard !pages.isEmpty else { throw CancellationError() }
-        let pdf = PDFDocument()
-        for page in pages { pdf.insert(page, at: pdf.pageCount) }
-        return FolioDocument(pdf: pdf)
+        return FolioDocument(pages: pages)
     }
 
     /// Notes whether the document being made is for Create from Photos or Scan Document, for its view to show Photos' picker
@@ -140,6 +138,12 @@ struct FolioCommands: Commands {
 
     var body: some Commands {
         #if os(macOS)
+        // The website says whether there's a newer one: Folio itself never uses the network.
+        CommandGroup(after: .appInfo) {
+            Link("Check for Updates…", destination: URL(string: "https://folio.alpha-pms.com/update?v=\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "")")!)
+        }
+        CommandGroup(replacing: .help) { Link("Folio Help", destination: URL(string: "https://folio.alpha-pms.com/support")!) }
+        CommandGroup(after: .newItem) { CombineButton() }
         // SwiftUI shows Save As only while Option is held, in Duplicate's place.
         CommandGroup(after: .saveItem) {
             Button("Save As…") { NSApp.sendAction(#selector(NSDocument.saveAs(_:)), to: nil, from: nil) }
@@ -233,9 +237,7 @@ struct ToolsMenu: View {
         Button("Recognize Text") { viewer?.recognizeText() }.disabled(!idle)
         Button("Apply Redactions") { viewer?.applyRedactions() }.disabled(!idle || viewer?.doc.hasRedactions != true)
         Button("Flatten Marks") { viewer?.flatten() }.disabled(!idle || viewer?.doc.hasMarks != true)
-        #if os(macOS)
         Button("Reduce File Size") { viewer?.reduceFileSize() }.disabled(!idle)
-        #endif
         Button("Password…") { viewer?.sheet = .protect }.disabled(!idle || viewer?.doc.pdf.hasFullRights != true)
         Button("Properties…") { viewer?.sheet = .properties }.disabled(!idle)
         Button("Add to Every Page") { viewer?.addToEveryPage() }.disabled(viewer?.canAddToEveryPage != true)

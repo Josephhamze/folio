@@ -231,6 +231,9 @@ extension PDFAnnotation {
     /// What the Select tool picks: any annotation but a form field, a link or a note's popup.
     var isMark: Bool { !["Widget", "Link", "Popup"].contains(type ?? "") }
 
+    /// The place in the document a link goes to, if it does: its destination, or its go-to action's.
+    var target: PDFDestination? { destination ?? (action as? PDFActionGoTo)?.destination }
+
     /// Whether Flatten Marks makes it part of the page. A link still leads somewhere and a note still opens; what a mark waiting
     /// for redaction covers would be left under it for good; and one a form keeps hidden would show.
     var flattens: Bool { !["Link", "Text", "Popup"].contains(type ?? "") && !isRedaction && shouldDisplay }

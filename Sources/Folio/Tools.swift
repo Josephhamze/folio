@@ -80,6 +80,24 @@ func rebuilt(_ page: PDFPage, text: [(text: String, box: CGRect)], over picture:
 extension PDFPage {
     /// Whether the page has no text to find, as a scan has none until its words are read.
     var hasNoText: Bool { (string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    /// Its text as `rebuilt` takes it, to put it back where it is, in lines parted at a gap wide enough to be between a table's
+    /// columns, or nil when a word has no place.
+    var lines: [(text: String, box: CGRect)]? {
+        let string = string ?? "", media = bounds(for: .mediaBox)
+        var lines: [(text: String, box: CGRect)] = []
+        for word in string.matches(of: #/\S+/#) {
+            guard let box = selection(for: NSRange(word.range, in: string))?.bounds(for: self), !box.isEmpty else { return nil }
+            if let line = lines.last, abs(line.box.midY - box.midY) < box.height / 2, abs(box.minX - line.box.maxX) < box.height {
+                lines[lines.count - 1] = ("\(line.text) \(word.output)", line.box.union(box))
+            } else {
+                lines.append((String(word.output), box))
+            }
+        }
+        // A word's box is its font's height, which `rebuilt` makes four fifths of the box it's given.
+        return lines.map { ($0.text, CGRect(x: ($0.box.minX - media.minX) / media.width, y: ($0.box.minY - media.minY) / media.height,
+                                            width: $0.box.width / media.width, height: $0.box.height * 1.25 / media.height)) }
+    }
 }
 
 /// The page as it shows, its crop, turn and marks included, on white at `dpi`.
@@ -97,20 +115,22 @@ func shown(_ page: PDFPage, dpi: CGFloat) -> CGImage? {
 
 /// The page as it shows, as a JPEG at `dpi`: to send in a chat app, where a picture shows at once and a PDF is a file to
 /// download.
-func picture(of page: PDFPage, dpi: CGFloat = 144) -> Data? { shown(page, dpi: dpi).flatMap(jpeg) }
+func picture(of page: PDFPage, dpi: CGFloat = 144) -> Data? { shown(page, dpi: dpi).flatMap { jpeg($0) } }
 
-/// The picture as a JPEG, at a quality that keeps text sharp.
-func jpeg(_ image: CGImage) -> Data? {
+/// The picture as a JPEG, unless told otherwise at a quality that keeps text sharp.
+func jpeg(_ image: CGImage, quality: Double = 0.85) -> Data? {
     let data = NSMutableData()
     guard let file = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else { return nil }
-    CGImageDestinationAddImage(file, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+    CGImageDestinationAddImage(file, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
     return CGImageDestinationFinalize(file) ? data as Data : nil
 }
 
 /// The picture kept as a JPEG, which a PDF holds as it is: a page-sized picture kept as drawn would weigh megabytes.
-func asJPEG(_ image: CGImage) -> CGImage? {
-    guard let data = jpeg(image), let provider = CGDataProvider(data: data as CFData) else { return nil }
-    return CGImage(jpegDataProviderSource: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
+func asJPEG(_ image: CGImage) -> CGImage? { jpeg(image).flatMap(picture) }
+
+/// The picture this JPEG holds, kept as it is.
+private func picture(from jpeg: Data) -> CGImage? {
+    CGDataProvider(data: jpeg as CFData).flatMap { CGImage(jpegDataProviderSource: $0, decode: nil, shouldInterpolate: true, intent: .defaultIntent) }
 }
 
 /// The document in this data, unlocked with its password if it has one.
@@ -186,22 +206,13 @@ extension FolioDocument {
         return true
     }
 
-    #if os(macOS)
-    /// Rewrites the document through macOS's Reduce File Size filter, which keeps pictures as JPEG at 144 dpi, and keeps
-    /// the result as one change when it's smaller: a file of text and lines can grow. It works on a copy, away from the
-    /// window, and returns the sizes before and after, or nil when it changed nothing. A change made meanwhile, such as an
-    /// undo, would be lost to the copy, so then it changes nothing either. (PDFKit's own write options for pictures shrink
-    /// only those it made from photos, not those of a file it read, so iOS has no way to do this.)
+    /// Rewrites the document smaller, and keeps the result as one change when it is. It works on a copy, away from the window,
+    /// and returns the sizes before and after, or nil when it changed nothing. A change made meanwhile, such as an undo, would
+    /// be lost to the copy, so then it changes nothing either.
     @MainActor func reduceFileSize() async -> (before: Int, after: Int)? {
         guard let before = pdf.dataRepresentation() else { return nil }
         let password = password, encrypted = pdf.isEncrypted, start = revision
-        let after = await Task.detached { () -> Data? in
-            let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).pdf")
-            defer { try? FileManager.default.removeItem(at: file) }
-            let filter: QuartzFilter? = QuartzFilter(url: URL(fileURLWithPath: "/System/Library/Filters/Reduce File Size.qfilter"))
-            guard let filter, let copy = opened(before, password), copy.write(to: file, withOptions: [PDFDocumentWriteOption(rawValue: "QuartzFilter"): filter]) else { return nil }
-            return try? Data(contentsOf: file)
-        }.value
+        let after = await Task.detached { opened(before, password).flatMap(reduced) }.value
         // Never at the cost of the file's password, marks or bookmarks: each page's marks, and the bookmarks, are counted as
         // PDFKit reads them back, from the file as it was and as it is now.
         let held = { (pdf: PDFDocument) in (0..<pdf.pageCount).map { pdf.page(at: $0)?.annotations.count ?? 0 } + [pdf.outlineRoot?.numberOfChildren ?? -1] }
@@ -211,5 +222,94 @@ extension FolioDocument {
         change("Reduce File Size", do: { self.pdf = smaller }, undo: { self.pdf = old })
         return (before.count, after.count)
     }
-    #endif
+}
+
+#if os(macOS)
+/// The document through macOS's Reduce File Size filter, which keeps pictures as JPEG at 144 dpi. A file of text and lines
+/// can grow. (PDFKit's own write options for pictures shrink only those it made from photos, not those of a file it read.)
+private func reduced(_ copy: PDFDocument) -> Data? {
+    let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).pdf")
+    defer { try? FileManager.default.removeItem(at: file) }
+    let filter: QuartzFilter? = QuartzFilter(url: URL(fileURLWithPath: "/System/Library/Filters/Reduce File Size.qfilter"))
+    guard let filter, copy.write(to: file, withOptions: [PDFDocumentWriteOption(rawValue: "QuartzFilter"): filter]) else { return nil }
+    return try? Data(contentsOf: file)
+}
+#else
+/// The document with each page that is only pictures, as a scan is, kept as one JPEG at 150 dpi, its words under it, where
+/// that takes less than three quarters of the space, or nil with no such page. iOS has no filter as the Mac does.
+private func reduced(_ copy: PDFDocument) -> Data? {
+    let doc = FolioDocument(pdf: copy)
+    var new: [PDFPage: PDFPage] = [:]
+    for page in doc.pages {
+        autoreleasepool {
+            guard let bytes = page.pageRef.flatMap(pictureBytes), let small = render(page, dpi: 150).flatMap({ jpeg($0, quality: 0.6) }),
+                  small.count < bytes * 3 / 4, let picture = picture(from: small), let lines = page.lines else { return }
+            new[page] = rebuilt(page, text: lines, over: picture)
+        }
+    }
+    guard !new.isEmpty else { return nil }
+    doc.setPages(doc.pages.map { new[$0] ?? $0 }, name: "Reduce File Size", replacing: new)
+    return copy.dataRepresentation()
+}
+#endif
+
+/// How many bytes the page's pictures take in its file, or nil when it shows anything else, such as words, but for the
+/// invisible ones under a scan, or lines.
+func pictureBytes(of page: CGPDFPage) -> Int? {
+    let seen = Seen()
+    seen.read(CGPDFContentStreamCreateWithPage(page))
+    return seen.more || seen.bytes == 0 ? nil : seen.bytes
+}
+
+/// What a page's drawing shows, as it's read.
+private final class Seen {
+    var bytes = 0, more = false
+    /// Whether words show, now and in each state the drawing goes back to.
+    var hidden = [false]
+    /// How many drawings deep it is, one inside another. A broken file's could be inside itself.
+    var depth = 0
+
+    func read(_ content: CGPDFContentStreamRef) {
+        guard depth < 10 else { return more = true }
+        depth += 1
+        let scanner = CGPDFScannerCreate(content, Self.operators, Unmanaged.passUnretained(self).toOpaque())
+        if !CGPDFScannerScan(scanner) { more = true }
+        CGPDFScannerRelease(scanner)
+        CGPDFContentStreamRelease(content)
+        depth -= 1
+    }
+
+    static let operators: CGPDFOperatorTableRef = {
+        let table = CGPDFOperatorTableCreate()!
+        for shows in ["S", "s", "f", "F", "f*", "B", "B*", "b", "b*", "sh", "EI"] {   // lines, areas, shadings and pictures written in the drawing
+            CGPDFOperatorTableSetCallback(table, shows) { _, seen in Seen.at(seen).more = true }
+        }
+        for words in ["Tj", "TJ", "'", "\""] {
+            CGPDFOperatorTableSetCallback(table, words) { _, seen in if Seen.at(seen).hidden.last == false { Seen.at(seen).more = true } }
+        }
+        CGPDFOperatorTableSetCallback(table, "Tr") { scanner, seen in
+            var mode = 0
+            if CGPDFScannerPopInteger(scanner, &mode) { Seen.at(seen).hidden[Seen.at(seen).hidden.count - 1] = mode == 3 || mode == 7 }
+        }
+        CGPDFOperatorTableSetCallback(table, "q") { _, seen in Seen.at(seen).hidden.append(Seen.at(seen).hidden.last!) }
+        CGPDFOperatorTableSetCallback(table, "Q") { _, seen in if Seen.at(seen).hidden.count > 1 { Seen.at(seen).hidden.removeLast() } }
+        CGPDFOperatorTableSetCallback(table, "Do") { scanner, seen in
+            let content = CGPDFScannerGetContentStream(scanner)
+            var name: UnsafePointer<CChar>?, stream: CGPDFStreamRef?, kind: UnsafePointer<CChar>?, length = 0
+            guard CGPDFScannerPopName(scanner, &name), let name, let object = CGPDFContentStreamGetResource(content, "XObject", name),
+                  CGPDFObjectGetValue(object, .stream, &stream), let stream, let about = CGPDFStreamGetDictionary(stream),
+                  CGPDFDictionaryGetName(about, "Subtype", &kind), let kind else { return Seen.at(seen).more = true }
+            if String(cString: kind) == "Image" {
+                if CGPDFDictionaryGetInteger(about, "Length", &length) { Seen.at(seen).bytes += length }
+            } else {
+                var resources: CGPDFDictionaryRef?
+                CGPDFDictionaryGetDictionary(about, "Resources", &resources)
+                // One without its own finds what it draws with in what it's in.
+                Seen.at(seen).read(CGPDFContentStreamCreateWithStream(stream, resources ?? about, content))
+            }
+        }
+        return table
+    }()
+
+    private static func at(_ info: UnsafeMutableRawPointer?) -> Seen { Unmanaged<Seen>.fromOpaque(info!).takeUnretainedValue() }
 }

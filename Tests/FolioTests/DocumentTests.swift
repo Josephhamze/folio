@@ -154,7 +154,7 @@ final class DocumentTests: XCTestCase {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).pdf")
         try data.write(to: url)
         defer { try? FileManager.default.removeItem(at: url) }
-        XCTAssertEqual(FolioDocument.pages(from: [url]), [])
+        XCTAssertEqual(FolioDocument.pages(from: [url]).pages, [])
         let doc = FolioDocument(pdf: PDFDocument(data: data)!)
         XCTAssertTrue(doc.canEdit)
         XCTAssertFalse(doc.pdf.hasFullRights)
@@ -462,10 +462,61 @@ final class DocumentTests: XCTestCase {
         let pdfURL = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).pdf")
         makePDF([["One"], ["Two"]]).write(to: pdfURL)
         let photo = URL(fileURLWithPath: "/System/Library/Wallpapers/.default/DefaultAerial.jpg")   // 3840×2160
-        let pages = FolioDocument.pages(from: [pdfURL, photo])
+        let (pages, leftOut) = FolioDocument.pages(from: [pdfURL, photo, URL(fileURLWithPath: "/nowhere/Gone.pdf")])
+        XCTAssertEqual(leftOut, ["Gone.pdf"])
         XCTAssertEqual(pages.count, 3)
         let paper = NSPrintInfo.shared.paperSize
         XCTAssertEqual(pages[2].bounds(for: .mediaBox).size, CGSize(width: paper.height, height: paper.width))
         XCTAssertEqual(pages[0].string?.trimmingCharacters(in: .whitespacesAndNewlines), "One")
+    }
+
+    /// Combine Files makes one PDF of PDFs and pictures, with a bookmark for each file over any the file has, whose links and
+    /// bookmarks still go to their pages, and names the files it leaves out.
+    func testCombineMakesOnePDFWithABookmarkForEachFile() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let report = FolioDocument(pdf: linked()), files = ["Letter.pdf", "Report.pdf", "Secret.pdf"].map(folder.appendingPathComponent)
+        makePDF([["Dear Sam"]]).write(to: files[0])
+        report.pdf.write(to: files[1])
+        makePDF([["Hush"]]).write(to: files[2], withOptions: [.userPasswordOption: "pw", .ownerPasswordOption: "pw"])
+        let photo = URL(fileURLWithPath: "/System/Library/Wallpapers/.default/DefaultAerial.jpg")
+        let (doc, leftOut) = FolioDocument.combined(files + [photo])
+        XCTAssertEqual(leftOut, ["Secret.pdf"])
+        for pdf in try [XCTUnwrap(doc).pdf, XCTUnwrap(PDFDocument(data: XCTUnwrap(doc).snapshot(contentType: .pdf)))] {
+            XCTAssertEqual(texts(pdf), ["Dear Sam", "Contents", "Two", "Chapter", ""])
+            let files = try XCTUnwrap(pdf.outlineRoot?.kids)
+            XCTAssertEqual(files.map(\.label), ["Letter", "Report", "DefaultAerial"])
+            XCTAssertEqual(files.map { $0.target?.page.map(pdf.index(for:)) }, [0, 1, 4])
+            XCTAssertEqual(files[1].kids?.map(\.label), ["Chapter"])
+            XCTAssertEqual(files[1].kids?.map { $0.target?.page.map(pdf.index(for:)) }, [3])
+            XCTAssertEqual(links(on: 1, of: pdf), [3, 2])
+        }
+        XCTAssertNil(FolioDocument.combined([files[2]]).doc)
+    }
+
+    /// The links of pages taken out go to the pages taken with them, and one to a page left behind goes.
+    func testLinksOfPagesTakenOut() throws {
+        let doc = FolioDocument(pdf: linked()), out = doc.extract([doc.pages[0], doc.pages[2]])
+        for pdf in try [out, XCTUnwrap(PDFDocument(data: XCTUnwrap(out.dataRepresentation())))] { XCTAssertEqual(links(on: 0, of: pdf), [1]) }
+        XCTAssertEqual(links(on: 0, of: doc.pdf), [2, 1])
+    }
+
+    /// A file of three pages, read back from its data: the first has links to the third and the second, and a bookmark goes to
+    /// the third.
+    private func linked() -> PDFDocument {
+        let doc = FolioDocument(pdf: makePDF([["Contents"], ["Two"], ["Chapter"]]))
+        for (row, page) in [2, 1].enumerated() {
+            let link = PDFAnnotation(bounds: CGRect(x: 72, y: 700 - row * 30, width: 90, height: 20), forType: .link, withProperties: nil)
+            link.action = PDFActionGoTo(destination: PDFDestination(page: doc.pages[page], at: CGPoint(x: 0, y: 700)))
+            doc.pages[0].addAnnotation(link)
+        }
+        doc.addBookmark(to: doc.pages[2], label: "Chapter")
+        return PDFDocument(data: doc.pdf.dataRepresentation()!)!
+    }
+
+    /// The pages the links on a page go to.
+    private func links(on page: Int, of pdf: PDFDocument) -> [Int?] {
+        (pdf.page(at: page)?.annotations ?? []).filter { $0.type == "Link" }.map { $0.target?.page.map(pdf.index(for:)) }
     }
 }

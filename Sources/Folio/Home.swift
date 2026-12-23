@@ -20,6 +20,7 @@ struct Home: View {
                 if !isDefault {
                     Button("Make Default PDF App", action: makeDefault).controlSize(.large)
                 }
+                CombineButton().controlSize(.large)
                 Button("Open…") { NSDocumentController.shared.openDocument(nil) }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
@@ -27,6 +28,7 @@ struct Home: View {
             if recents.isEmpty {
                 ContentUnavailableView("No Recent Files", systemImage: "doc.richtext",
                                        description: Text("PDFs you open show up here. You can also drop one on this window."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 Text("Recent").font(.headline).foregroundStyle(.secondary)
                 ScrollView {
@@ -75,6 +77,30 @@ struct Home: View {
     private func open(_ url: URL) {
         Task {
             do { try await openDocument(at: url) } catch { NSApp.presentError(error) }
+        }
+    }
+}
+
+/// Makes a new document of the PDFs and pictures chosen, in the order of their names.
+struct CombineButton: View {
+    @Environment(\.newDocument) private var newDocument
+
+    var body: some View {
+        Button("Combine Files…") {
+            let panel = NSOpenPanel()
+            (panel.allowedContentTypes, panel.allowsMultipleSelection) = ([.pdf, .image], true)
+            (panel.message, panel.prompt) = (String(localized: "Choose the PDFs and pictures to make one PDF of"), String(localized: "Combine"))
+            guard panel.runModal() == .OK else { return }
+            let (doc, leftOut) = FolioDocument.combined(panel.urls.inOrder)
+            if let doc {
+                newDocument { doc }
+                // It has something to save from the start, so closing it asks.
+                NSDocumentController.shared.documents.last?.updateChangeCount(.changeDone)
+            }
+            guard !leftOut.isEmpty else { return }
+            let alert = NSAlert()
+            alert.messageText = FolioDocument.telling(leftOut)
+            alert.runModal()
         }
     }
 }

@@ -18,7 +18,6 @@
 "Allow copying" = "允许拷贝";
 "Allow Folio to use the camera in Settings to scan" = "请在“设置”中允许 Folio 使用相机以进行扫描";
 "Allow printing" = "允许打印";
-"Already as small as it gets" = "文件已经无法再缩小";
 "Apply Redactions" = "应用涂黑";
 "Applying redactions…" = "正在应用涂黑…";
 "Apps that respect restrictions ask for this password first, but not every app does." = "遵守限制的 App 会先要求输入此密码，但并非所有 App 都会这样做。";
@@ -35,14 +34,19 @@
 "Change Font" = "更改字体";
 "Change Properties" = "更改属性";
 "Change Thickness" = "更改粗细";
+"Check for Updates…" = "检查更新…";
 "Choose Folder…" = "选择文件夹…";
+"Choose the PDFs and pictures to make one PDF of" = "选择要合并成一个 PDF 的 PDF 和图片";
 "Clear" = "清除";
 "Colour" = "颜色";
+"Combine" = "合并";
+"Combine Files…" = "合并文件…";
 "Comment" = "批注";
 "Comments" = "批注";
 "Continuous" = "连续滚动";
 "Couldn't apply the redactions" = "无法应用涂黑";
 "Couldn't flatten the marks" = "无法拼合标记";
+"Couldn't make it any smaller" = "无法再缩小";
 "Couldn't save the files in %@." = "无法将文件存储到“%@”。";
 "Create from Photos" = "从照片创建";
 "Crop" = "裁剪";
@@ -71,6 +75,7 @@
 "Flatten Marks" = "拼合标记";
 "Flattening marks…" = "正在拼合标记…";
 "Folio can't save to this file. Tools › Save a Copy… keeps your changes" = "Folio 无法存储到此文件。“工具” › “存储副本…”可保留你的更改";
+"Folio Help" = "Folio 帮助";
 "Folio saves your changes as you make them" = "Folio 会随时存储你的更改";
 "Forward" = "前进";
 "Found no pages to insert: a PDF with a password or restrictions gives none" = "没有可插入的页面：带密码或限制的 PDF 不提供页面";
@@ -90,6 +95,7 @@
 "Insert Pages" = "插入页面";
 "Keywords" = "关键词";
 "Leave Read Mode" = "退出阅读模式";
+"Left out %@: a PDF with a password or restrictions gives no pages" = "未包含 %@：带密码或限制的 PDF 不提供页面";
 "Light" = "手电筒";
 "Line" = "直线";
 "Look" = "效果";

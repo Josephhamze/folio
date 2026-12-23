@@ -399,7 +399,6 @@ final class Viewer {
         }
     }
 
-    #if os(macOS)
     /// Rewrites the document smaller, staying on its page, and says by how much, or that it can't be.
     func reduceFileSize() {
         settle()
@@ -410,14 +409,13 @@ final class Viewer {
             busy = nil
             guard let sizes else {
                 resume = nil
-                message = String(localized: "Already as small as it gets")
+                message = String(localized: "Couldn't make it any smaller")
                 return
             }
             let size = { (bytes: Int) in ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
             message = "\(size(sizes.before)) → \(size(sizes.after))"
         }
     }
-    #endif
 }
 
 struct DocumentView: View {
@@ -472,12 +470,12 @@ struct DocumentView: View {
                 if sheet == .split { SplitSheet(viewer: viewer, name: name) }
             }
             .fileImporter(isPresented: $viewer.choosingPages, allowedContentTypes: [.pdf, .image], allowsMultipleSelection: true) { result in
-                guard let urls = try? result.get().sorted(by: { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }),
-                      !urls.isEmpty else { return }
+                guard let urls = try? result.get().inOrder else { return }
                 let opened = urls.map { $0.startAccessingSecurityScopedResource() }
-                let pages = FolioDocument.pages(from: urls)
+                let (pages, leftOut) = FolioDocument.pages(from: urls)
                 for (url, isOpen) in zip(urls, opened) where isOpen { url.stopAccessingSecurityScopedResource() }
-                if pages.isEmpty { viewer.message = String(localized: "Found no pages to insert: a PDF with a password or restrictions gives none") } else { viewer.insert(pages) }
+                viewer.insert(pages)
+                if !leftOut.isEmpty { viewer.message = FolioDocument.telling(leftOut) }
             }
             // On a view of its own: a second file dialog on the same view never shows.
             .background {

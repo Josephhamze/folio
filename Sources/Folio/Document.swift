@@ -37,6 +37,13 @@ final class FolioDocument: ReferenceFileDocument, @unchecked Sendable {
         mend()
     }
 
+    /// A document of these pages, made for it or from others.
+    convenience init(pages: [PDFPage]) {
+        let pdf = PDFDocument()
+        for page in pages { pdf.insert(page, at: pdf.pageCount) }
+        self.init(pdf: pdf)
+    }
+
     convenience init(configuration: ReadConfiguration) throws {
         guard let data = configuration.file.regularFileContents, let pdf = PDFDocument(data: data) else {
             throw CocoaError(.fileReadCorruptFile)
@@ -359,9 +366,15 @@ final class FolioDocument: ReferenceFileDocument, @unchecked Sendable {
 
     /// Copies of these pages, in document order, in a new document.
     func extract(_ chosen: [PDFPage]) -> PDFDocument {
-        let out = PDFDocument()
-        for page in pages where chosen.contains(page) { out.insert(page.copy() as! PDFPage, at: out.pageCount) }
-        return out
+        let from = pages.filter(chosen.contains), copies = from.map { $0.copy() as! PDFPage }, copy = Dictionary(uniqueKeysWithValues: zip(from, copies))
+        // A link goes to the copy of its page. One to a page left behind would open the first page, so it goes.
+        for (page, new) in zip(from, copies) {
+            for (link, its) in zip(page.annotations, new.annotations) where link.type == "Link" {
+                guard let to = link.target, let page = to.page else { continue }
+                if let there = copy[page] { its.destination = PDFDestination(page: there, at: to.point) } else { new.removeAnnotation(its) }
+            }
+        }
+        return FolioDocument(pages: copies).pdf
     }
 
     /// The password a file made from this one's pages opens with: the one set here, or the one this one opened with.
@@ -402,20 +415,49 @@ final class FolioDocument: ReferenceFileDocument, @unchecked Sendable {
         }.value
     }
 
-    /// Pages from files. Each file is read whole at once, while a file chosen in a panel may still be read.
-    static func pages(from urls: [URL]) -> [PDFPage] {
-        urls.flatMap { url in
-            (try? Data(contentsOf: url)).map { pages(from: $0, isPDF: UTType(filenameExtension: url.pathExtension)?.conforms(to: .pdf) == true) } ?? []
-        }
+    /// Pages from files, and the names of the files that gave none. Each file is read whole at once, while a file chosen in a
+    /// panel may still be read.
+    static func pages(from urls: [URL]) -> (pages: [PDFPage], leftOut: [String]) {
+        let files = urls.map { (name: $0.lastPathComponent, pages: opened($0)?.pages ?? []) }
+        return (files.flatMap(\.pages), files.filter(\.pages.isEmpty).map(\.name))
     }
 
-    /// Copies of a PDF's pages, or a picture on a page of its own.
-    static func pages(from data: Data, isPDF: Bool) -> [PDFPage] {
-        if isPDF {
-            guard let pdf = PDFDocument(data: data), pdf.hasFullRights else { return [] }
-            return (0..<pdf.pageCount).compactMap { pdf.page(at: $0)?.copy() as? PDFPage }
+    /// A PDF's pages, or a picture on a page of its own.
+    static func pages(from data: Data, isPDF: Bool) -> [PDFPage] { opened(data, isPDF: isPDF)?.pages ?? [] }
+
+    /// One document of the files' pages, in the files' order, with a bookmark for each file, over any of its own, and the names
+    /// of the files that gave no pages. Nil when none did.
+    static func combined(_ urls: [URL]) -> (doc: FolioDocument?, leftOut: [String]) {
+        let files = urls.map { (url: $0, doc: opened($0)) }, root = PDFOutline()
+        let doc = FolioDocument(pages: files.flatMap { $0.doc?.pages ?? [] })
+        for file in files {
+            guard let first = file.doc?.pages.first else { continue }
+            let item = file.doc?.pdf.outlineRoot ?? PDFOutline()
+            item.label = file.url.deletingPathExtension().lastPathComponent
+            item.destination = PDFDestination(page: first, at: CGPoint(x: 0, y: first.bounds(for: .cropBox).maxY))
+            root.insertChild(item, at: root.numberOfChildren)
         }
-        return NSImage(data: data).flatMap(page(from:)).map { [$0] } ?? []
+        doc.pdf.outlineRoot = root
+        return (doc.pdf.pageCount > 0 ? doc : nil, files.filter { $0.doc == nil }.map(\.url.lastPathComponent))
+    }
+
+    /// Says which files gave no pages, and why they may not.
+    static func telling(_ leftOut: [String]) -> String {
+        String(localized: "Left out \(leftOut.formatted()): a PDF with a password or restrictions gives no pages")
+    }
+
+    private static func opened(_ url: URL) -> FolioDocument? {
+        (try? Data(contentsOf: url)).flatMap { opened($0, isPDF: UTType(filenameExtension: url.pathExtension)?.conforms(to: .pdf) == true) }
+    }
+
+    /// A PDF, or a picture on a page of its own, to take its pages from: its links and bookmarks go with them. Nil for a PDF
+    /// with a password or restrictions, or data that can't be read.
+    private static func opened(_ data: Data, isPDF: Bool) -> FolioDocument? {
+        guard isPDF else { return NSImage(data: data).flatMap(page(from:)).map { FolioDocument(pages: [$0]) } }
+        guard let pdf = PDFDocument(data: data), pdf.hasFullRights else { return nil }
+        let doc = FolioDocument(pdf: pdf)
+        doc.pin()
+        return doc
     }
 
     /// A picture fitted to a page of the system's paper size, turned landscape for a wide picture.
@@ -461,6 +503,11 @@ final class FolioDocument: ReferenceFileDocument, @unchecked Sendable {
         await PhotoPicker().choose().flatMap { Self.pages(from: $0, isPDF: false) }
     }
     #endif
+}
+
+extension [URL] {
+    /// In the order of their names, as Finder and Files list them.
+    var inOrder: [URL] { sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending } }
 }
 
 #if os(iOS)

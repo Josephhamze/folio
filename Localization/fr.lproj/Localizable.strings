@@ -18,7 +18,6 @@
 "Allow copying" = "Autoriser la copie";
 "Allow Folio to use the camera in Settings to scan" = "Pour numériser, autorisez Folio à utiliser l’appareil photo dans Réglages";
 "Allow printing" = "Autoriser l’impression";
-"Already as small as it gets" = "Le fichier est déjà aussi petit que possible";
 "Apply Redactions" = "Appliquer les caviardages";
 "Applying redactions…" = "Application des caviardages…";
 "Apps that respect restrictions ask for this password first, but not every app does." = "Les apps qui respectent les restrictions demandent d’abord ce mot de passe, mais toutes ne le font pas.";
@@ -35,14 +34,19 @@
 "Change Font" = "Changer la police";
 "Change Properties" = "Modifier les propriétés";
 "Change Thickness" = "Changer l’épaisseur";
+"Check for Updates…" = "Rechercher des mises à jour…";
 "Choose Folder…" = "Choisir le dossier…";
+"Choose the PDFs and pictures to make one PDF of" = "Choisissez les PDF et les images à réunir en un seul PDF";
 "Clear" = "Effacer";
 "Colour" = "Couleur";
+"Combine" = "Réunir";
+"Combine Files…" = "Réunir des fichiers…";
 "Comment" = "Commentaire";
 "Comments" = "Commentaires";
 "Continuous" = "Défilement continu";
 "Couldn't apply the redactions" = "Impossible d’appliquer les caviardages";
 "Couldn't flatten the marks" = "Impossible d’aplatir les annotations";
+"Couldn't make it any smaller" = "Impossible de le réduire davantage";
 "Couldn't save the files in %@." = "Impossible d’enregistrer les fichiers dans %@.";
 "Create from Photos" = "Créer à partir de photos";
 "Crop" = "Recadrer";
@@ -71,6 +75,7 @@
 "Flatten Marks" = "Aplatir les annotations";
 "Flattening marks…" = "Aplatissement des annotations…";
 "Folio can't save to this file. Tools › Save a Copy… keeps your changes" = "Folio ne peut pas enregistrer dans ce fichier. Outils › Enregistrer une copie… conserve vos modifications";
+"Folio Help" = "Aide de Folio";
 "Folio saves your changes as you make them" = "Folio enregistre vos modifications au fur et à mesure";
 "Forward" = "Suivant";
 "Found no pages to insert: a PDF with a password or restrictions gives none" = "Aucune page à insérer : un PDF protégé par un mot de passe ou des restrictions n’en donne aucune";
@@ -90,6 +95,7 @@
 "Insert Pages" = "Insérer des pages";
 "Keywords" = "Mots-clés";
 "Leave Read Mode" = "Quitter le mode lecture";
+"Left out %@: a PDF with a password or restrictions gives no pages" = "Laissés de côté : %@. Un PDF protégé par un mot de passe ou des restrictions ne donne aucune page";
 "Light" = "Lampe";
 "Line" = "Ligne";
 "Look" = "Rendu";
