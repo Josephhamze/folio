@@ -3,11 +3,6 @@ import PDFKit
 /// The page view, where the tools draw.
 final class Canvas: PDFView {
     typealias Field = (value: String?, state: PDFWidgetCellState)
-    #if os(macOS)
-    typealias Input = NSTextField
-    #else
-    typealias Input = UITextField
-    #endif
 
     unowned let viewer: Viewer
     /// The annotation the select tool picked, shown highlighted.
@@ -70,8 +65,8 @@ final class Canvas: PDFView {
     private var draft: PDFAnnotation?
     /// Each form field's text and state when last committed.
     private var fields: [PDFAnnotation: Field] = [:]
-    /// The field over a text box being typed into. A box `adding` names isn't on its page yet.
-    private(set) var editor: (field: Input, box: PDFAnnotation, page: PDFPage, adding: String?)?
+    /// The words over a text box being typed into. A box `adding` names isn't on its page yet.
+    private(set) var editor: (field: Typing, box: PDFAnnotation, page: PDFPage, adding: String?)?
     #if os(macOS)
     /// The window's document, which has the typing committed before it saves, duplicates or closes.
     private weak var editing: NSDocument?
@@ -95,7 +90,7 @@ final class Canvas: PDFView {
         for name in [NSControl.textDidEndEditingNotification, NSText.didEndEditingNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(endedEditing), name: name, object: nil)
         }
-        NotificationCenter.default.addObserver(self, selector: #selector(textChanged), name: NSControl.textDidChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(typed), name: NSText.didChangeNotification, object: nil)
         // ⌘ and the scroll wheel zoom around the pointer, as a pinch does. The pages' scroll view takes the wheel before the
         // page view would see it, so the app's events are watched for it.
         wheel = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
@@ -121,6 +116,8 @@ final class Canvas: PDFView {
         for name in [UITextField.textDidEndEditingNotification, UITextView.textDidEndEditingNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(endedEditing), name: name, object: nil)
         }
+        NotificationCenter.default.addObserver(self, selector: #selector(typed), name: UITextView.textDidChangeNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(revealTyping), name: UIResponder.keyboardDidShowNotification, object: nil)
         #endif
         NotificationCenter.default.addObserver(self, selector: #selector(pageChanged), name: .PDFViewPageChanged, object: self)
         for name in [Notification.Name.PDFViewScaleChanged, .PDFViewDisplayModeChanged] {
@@ -253,8 +250,8 @@ final class Canvas: PDFView {
         case .date:
             // Today's date as the Text Box tool would type it, then selected, to drag into place.
             viewer.tool = .select
-            let date = textBox(at: point, on: page), today = Date.now.formatted(date: .numeric, time: .omitted)
-            (date.contents, date.bounds) = (today, fit(date.bounds, around: today, in: date.font ?? .systemFont(ofSize: 12)))
+            let date = textBox(at: point, on: page)
+            date.look = look(of: date, on: page).holding(Date.now.formatted(date: .numeric, time: .omitted))
             viewer.doc.add(date, to: page, name: "Add Date")
             selected = date
         case .editText:
@@ -298,7 +295,8 @@ final class Canvas: PDFView {
             draft = switch viewer.tool {
             case .pen: Folio.ink([stroke], color: ink.color, width: ink.width)
             // As ink while it's sized: iOS's PDFKit leaves the picture of each stamp taken off a page on the screen.
-            case .sign, .initial, .stamp: Signature[viewer.tool]?.annotation(in: CGRect(origin: from, size: .zero).union(CGRect(origin: point, size: .zero)), type: .ink, color: ink.color)
+            case .sign, .initial, .stamp: Signature[viewer.tool]?.annotation(in: CGRect(origin: from, size: .zero).union(CGRect(origin: point, size: .zero)),
+                                                                             turned: page.rotation, type: .ink, color: ink.color)
             default: shape(viewer.tool, from: from, to: point, color: ink.color, width: ink.width)
             }
             draft.map(page.addAnnotation)
@@ -327,8 +325,9 @@ final class Canvas: PDFView {
             let moved = selected.bounds
             viewer.doc.change("Move", do: { selected.bounds = moved }, undo: { selected.bounds = origin })
         case .rect, .oval, .line, .arrow, .redact, .pen:
-            guard let draft else { return }
-            page.removeAnnotation(draft)
+            draft.map(page.removeAnnotation)
+            // The pen put down without a drag makes a dot, as for an i.
+            guard let draft = draft ?? (viewer.tool == .pen ? ink([stroke], color: viewer.ink.color, width: viewer.ink.width) : nil) else { return }
             viewer.doc.add(draft, to: page, name: viewer.tool == .pen ? "Draw" : viewer.tool == .redact ? "Mark for Redaction" : "Add Shape")
             // A mark alone hides nothing in the file.
             if viewer.tool == .redact { viewer.message = String(localized: "Tools › Apply Redactions takes out what's under the marks") }
@@ -336,9 +335,9 @@ final class Canvas: PDFView {
             guard let signature = Signature[viewer.tool] else { return }
             draft.map(page.removeAnnotation)
             let sized = hypot(point.x - from.x, point.y - from.y) < 20 ? nil : draft?.bounds
-            let usual = viewer.tool == .stamp ? CGSize(width: 120, height: 120) : CGSize(width: 180, height: 45)
-            let placed = signature.annotation(in: sized ?? CGRect(x: point.x - usual.width / 2, y: point.y - usual.height / 2,
-                                                                         width: usual.width, height: usual.height), color: viewer.ink.color)
+            let usual = (viewer.tool == .stamp ? CGRect(x: -60, y: -60, width: 120, height: 120) : CGRect(x: -90, y: -22.5, width: 180, height: 45))
+                .applying(page.turn).offsetBy(dx: point.x, dy: point.y)
+            let placed = signature.annotation(in: sized ?? usual, turned: page.rotation, color: viewer.ink.color)
             viewer.doc.add(placed, to: page, name: viewer.tool.name)
             viewer.tool = .select
             selected = placed
@@ -469,12 +468,12 @@ final class Canvas: PDFView {
     @objc func outlineSelection() {
         guard let selected, let page = selected.page, let documentView else { return outline.removeFromSuperview() }
         outline.frame = convert(convert(selected.bounds, from: page), to: documentView).insetBy(dx: -3, dy: -3)
-        #if os(iOS)
         // The page view zooms what's in it, so the frame is drawn thinner by the same amount, to stay one width.
         let zoom = scaleFactor
-        outline.layer.borderWidth = 1.5 / zoom
+        #if os(macOS)
+        outline.layer?.borderWidth = 1.5 / zoom
         #else
-        let zoom: CGFloat = 1
+        outline.layer.borderWidth = 1.5 / zoom
         #endif
         if outline.superview !== documentView { documentView.addSubview(outline) }
         let points = selected.look.handles.map { outline.convert(convert(convert($0, from: page), to: documentView), from: documentView) }
@@ -490,60 +489,81 @@ final class Canvas: PDFView {
         CATransaction.commit()
     }
 
-    /// Puts a text field over the text box, at the page's zoom, to edit its words. A box `adding` names isn't on the page yet:
+    /// The text box's look on `page`, which it may not have joined yet.
+    private func look(of box: PDFAnnotation, on page: PDFPage) -> Look {
+        var look = box.look
+        look.page = page
+        return look
+    }
+
+    /// Puts the text box's words over it to be edited, set as PDFKit will set them. A box `adding` names isn't on the page yet:
     /// it joins it under that name when the typing ends.
     func edit(_ box: PDFAnnotation, on page: PDFPage, adding name: String? = nil) {
-        guard let documentView else { return }
-        let font = box.font ?? .systemFont(ofSize: 14)
-        #if os(macOS)
-        let field = NSTextField(string: box.contents ?? "")
-        field.isBezeled = false
-        field.focusRingType = .none
-        field.wantsLayer = true
-        field.layer?.borderColor = NSColor.controlAccentColor.cgColor
-        field.layer?.borderWidth = 1
-        field.font = font.withSize(font.pointSize * scaleFactor)
-        #else
-        let field = UITextField()
-        field.text = box.contents
-        field.layer.borderColor = UIColor.tintColor.cgColor
+        guard let documentView, let font = box.look.font else { return }
+        // shortcut: a line with letters from another font, such as Chinese in Helvetica, gets its taller height once the typing
+        // ends. Give each line its own as it's typed if that jump is ever a bother.
+        let lines = NSMutableParagraphStyle()
+        lines.minimumLineHeight = room(for: "", in: font).height
+        lines.maximumLineHeight = lines.minimumLineHeight
+        let style: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: box.look.color, .paragraphStyle: lines]
+        let field = Typing(frame: .zero), words = NSAttributedString(string: box.contents ?? "", attributes: style)
         // The page view zooms what's in it: the words take the page's size, and the frame stays one width.
+        #if os(macOS)
+        field.isRichText = false
+        field.isVerticallyResizable = false
+        field.allowsUndo = true
+        field.textContainerInset = CGSize(width: 2, height: 3)
+        field.textContainer?.lineFragmentPadding = 0
+        field.textStorage?.setAttributedString(words)
+        field.wantsLayer = true
+        field.layer?.borderColor = accent
+        field.layer?.borderWidth = 1 / scaleFactor
+        #else
+        field.isScrollEnabled = false
+        field.textContainerInset = UIEdgeInsets(top: 3, left: 2, bottom: 0, right: 2)
+        field.textContainer.lineFragmentPadding = 0
+        field.attributedText = words
+        field.layer.borderColor = accent
         field.layer.borderWidth = 1 / scaleFactor
-        field.font = font
-        field.addTarget(self, action: #selector(finishEditing), for: .editingDidEndOnExit)
-        field.addTarget(self, action: #selector(widen), for: .editingChanged)
         #endif
-        field.textColor = box.fontColor ?? .black
+        field.typingAttributes = style
         // A cover's white hides the line it replaces; a text box shows the page through.
         field.backgroundColor = box.color
-        field.frame = convert(convert(box.bounds, from: page), to: documentView)
         documentView.addSubview(field)
+        editor = (field, box, page, name)
+        viewer.typing = box
+        sizeTyping()
         #if os(macOS)
-        field.frame.size.width = max(field.frame.width, field.cell?.cellSize.width ?? 0)
         window?.makeFirstResponder(field)
         editing = window?.windowController?.document as? NSDocument
         editing?.objectDidBeginEditing(self)
-        // The field editor would take the Fonts panel's choice for itself.
+        // The words would take the Fonts panel's choice for themselves.
         NSFontManager.shared.target = self
         #else
-        widen(field)
         field.becomeFirstResponder()
         #endif
-        editor = (field, box, page, name)
-        viewer.typing = box
     }
 
-    #if os(macOS)
-    /// Widens the field to its words as they're typed.
-    @objc private func textChanged(_ note: Notification) {
-        guard let field = editor?.field, note.object as? NSTextField === field, let font = field.font else { return }
-        let width = ((field.currentEditor()?.string ?? "") as NSString).size(withAttributes: [.font: font]).width + 12
-        field.frame.size.width = max(field.frame.width, width)
+    /// Makes the words being typed the size their box will be.
+    private func sizeTyping() {
+        guard let (field, box, page, _) = editor, let documentView else { return }
+        field.frame = convert(convert(look(of: box, on: page).holding(field.string).box, from: page), to: documentView)
     }
-    #else
-    /// Widens the field to its words as they're typed.
-    @objc private func widen(_ field: UITextField) {
-        field.frame.size.width = max(field.frame.width, field.intrinsicContentSize.width + 12)
+
+    @objc private func typed(_ note: Notification) {
+        guard note.object as? NSView === editor?.field else { return }
+        sizeTyping()
+        #if os(iOS)
+        revealTyping()
+        #endif
+    }
+
+    #if os(iOS)
+    /// Scrolls to where the words are being typed, clear of the keyboard.
+    @objc private func revealTyping() {
+        guard let field = editor?.field, let caret = field.selectedTextRange?.end,
+              let scroll = sequence(first: field as UIView, next: \.superview).dropFirst().compactMap({ $0 as? UIScrollView }).first else { return }
+        scroll.scrollRectToVisible(field.convert(field.caretRect(for: caret).insetBy(dx: -8, dy: -8), to: scroll), animated: true)
     }
     #endif
 
@@ -562,23 +582,15 @@ final class Canvas: PDFView {
         #if os(macOS)
         editing?.objectDidEndEditing(self)
         NSFontManager.shared.target = nil
-        // Ending the field's editing puts the words still in its field editor into it.
-        if field.currentEditor() != nil { window?.makeFirstResponder(self) }
-        let text = field.stringValue
-        #else
-        let text = field.text ?? ""
+        if window?.firstResponder === field { window?.makeFirstResponder(self) }
         #endif
+        let text = field.string
         field.removeFromSuperview()
-        let oldText = box.contents, oldBounds = box.bounds
-        let bounds = fit(oldBounds, around: text, in: box.font ?? .systemFont(ofSize: 14))
         defer { if box.page != nil, viewer.tool == .select { selected = box } }
-        if let adding {
-            guard text != oldText ?? "" else { return }
-            (box.contents, box.bounds) = (text, bounds)
-            return viewer.doc.add(box, to: page, name: adding)
-        }
-        guard text != oldText || bounds != oldBounds else { return }
-        viewer.doc.change("Edit Text", do: { box.contents = text; box.bounds = bounds }, undo: { box.contents = oldText; box.bounds = oldBounds })
+        guard text != box.contents ?? "" else { return }
+        guard let adding else { return viewer.doc.setWords(text, of: box, name: "Edit Text") }
+        box.look = look(of: box, on: page).holding(text)
+        viewer.doc.add(box, to: page, name: adding)
     }
 
     #if os(macOS)
@@ -612,6 +624,21 @@ final class Canvas: PDFView {
         viewer.doc.change("Fill Form", quick: true, do: { fill(new) }, undo: { fill(old) })
     }
 }
+
+/// The words of a text box while they're typed, over it on the page. Return starts a line, and Esc ends the typing.
+#if os(macOS)
+final class Typing: NSTextView {
+    /// Its own, for ⌘Z to take back the typing: the page view gives it none.
+    private let typing = UndoManager()
+    override var undoManager: UndoManager? { typing }
+
+    override func cancelOperation(_ sender: Any?) { tryToPerform(#selector(Canvas.finishEditing), with: nil) }
+}
+#else
+final class Typing: UITextView {
+    override var keyCommands: [UIKeyCommand]? { [UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(Canvas.finishEditing))] }
+}
+#endif
 
 #if os(macOS)
 /// NSDocument has the editors registered with it commit before it saves, duplicates or closes, by any route: the close

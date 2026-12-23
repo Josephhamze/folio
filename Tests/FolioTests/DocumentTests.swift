@@ -347,6 +347,19 @@ final class DocumentTests: XCTestCase {
         XCTAssertEqual(p[0].rotation, 90)
         undo.undo()
         XCTAssertEqual(p[0].rotation, 0)
+        // Typed words stay upright as their page turns, in a box of the same shape around the same middle.
+        let box = textBox(at: CGPoint(x: 100, y: 100), on: p[0])
+        p[0].addAnnotation(box)
+        box.look = box.look.holding("Stays whole")
+        let old = box.bounds
+        act(undo) { doc.rotate([p[0]], by: 90) }
+        XCTAssertEqual([box.bounds.width, box.bounds.height, box.bounds.midX, box.bounds.midY], [old.height, old.width, old.midX, old.midY])
+        act(undo) { doc.rotate([p[0]], by: 180) }
+        XCTAssertEqual(box.bounds.width, old.height)
+        undo.undo()
+        undo.undo()
+        XCTAssertEqual(hypot(box.bounds.minX - old.minX, box.bounds.minY - old.minY), 0, accuracy: 0.001)
+        p[0].removeAnnotation(box)
 
         act(undo) { doc.delete([p[1], p[2]]) }
         XCTAssertEqual(texts(doc.pdf), ["A", "D"])

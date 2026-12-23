@@ -298,7 +298,16 @@ final class FolioDocument: ReferenceFileDocument, @unchecked Sendable {
     }
 
     func rotate(_ chosen: [PDFPage], by degrees: Int) {
-        let turn = { (by: Int) in chosen.forEach { $0.rotation = ($0.rotation + by + 360) % 360 } }
+        // PDFKit keeps the words of a text box upright as its page turns, so the box takes their shape again, around its
+        // middle. One read from a file has the look the file gives it, which turns with the page.
+        let boxes = chosen.flatMap(\.annotations).filter { $0.type == "FreeText" && $0.value(forAnnotationKey: .appearanceDictionary) == nil }
+        let turn = { (by: Int) in
+            chosen.forEach { $0.rotation = ($0.rotation + by + 360) % 360 }
+            for box in boxes where by % 180 != 0 {
+                let old = box.bounds
+                box.bounds = CGRect(x: old.midX - old.height / 2, y: old.midY - old.width / 2, width: old.height, height: old.width)
+            }
+        }
         change("Rotate", do: { turn(degrees) }, undo: { turn(-degrees) })
     }
 

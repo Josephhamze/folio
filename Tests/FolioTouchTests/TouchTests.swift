@@ -173,15 +173,50 @@ final class TouchTests: XCTestCase {
         let canvas = viewer.canvas, page = viewer.doc.pages[0], point = canvas.convert(CGPoint(x: 300, y: 600), from: page)
         viewer.tool = .text
         canvas.tapped(at: point)
-        try XCTUnwrap(canvas.editor).field.text = ""
+        try XCTUnwrap(canvas.editor).field.string = ""
         act(undo) { viewer.settle() }
         XCTAssertEqual(page.annotations.count, 0)
         viewer.tool = .text
         canvas.tapped(at: point)
-        try XCTUnwrap(canvas.editor).field.text = "Jo"
+        try XCTUnwrap(canvas.editor).field.string = "Jo"
         act(undo) { viewer.settle() }
         XCTAssertEqual(page.annotations.map(\.contents), ["Jo"])
         XCTAssertEqual(undo.undoActionName, "Add Text")
+    }
+
+    /// Return starts a line, and the words take the room their box will have as they're typed.
+    func testReturnStartsALine() throws {
+        let (viewer, undo) = host(makePDF([["Name:"]]))
+        let canvas = viewer.canvas, page = viewer.doc.pages[0]
+        viewer.tool = .text
+        canvas.tapped(at: canvas.convert(CGPoint(x: 300, y: 600), from: page))
+        let field = try XCTUnwrap(canvas.editor).field
+        for typed in ["One", "\n", "Two"] { field.insertText(typed) }
+        XCTAssertEqual(field.string, "One\nTwo")
+        let shown = field.convert(field.bounds, to: canvas)
+        act(undo) { viewer.settle() }
+        XCTAssertEqual(page.annotations.map(\.contents), ["One\nTwo"])
+        let placed = canvas.convert(page.annotations[0].bounds, from: page)
+        for (a, b) in [(shown.minX, placed.minX), (shown.minY, placed.minY), (shown.width, placed.width), (shown.height, placed.height)] { XCTAssertEqual(a, b, accuracy: 0.5) }
+        XCTAssertEqual(page.annotations[0].bounds.height, 2 * 21 + 5, accuracy: 0.01)
+    }
+
+    /// Every line of a text box shows in the saved file, whatever its letters: more room would show no more.
+    func testEveryLineShows() throws {
+        let sentence = "A line that goes on to the page's edge and then below, with a word or two to spare, gjpq, and on again until it has to go on once more below that, gjpq."
+        for (name, size) in [("Georgia", 18), ("Helvetica", 12), ("Menlo-Regular", 10), ("TimesNewRomanPSMT", 11), ("PingFangSC-Regular", 14), ("Arial-BoldMT", 30)] as [(String, CGFloat)] {
+            for words in ["Hxgj\n\n中文gj\nÇgj", "gj\ngj\ngj\ngj\ngj\ngj\ngj", sentence, sentence + "中文字也要换行，" + sentence] {
+                let drawn = try [0, 60].map { spare -> Data? in
+                    let doc = FolioDocument(pdf: makePDF([[]])), box = textBox(at: CGPoint(x: 100, y: 700), on: doc.pages[0])
+                    doc.pages[0].addAnnotation(box)
+                    box.font = UIFont(name: name, size: size)
+                    box.look = box.look.holding(words)
+                    box.bounds = CGRect(x: box.bounds.minX, y: box.bounds.minY - spare, width: box.bounds.width, height: box.bounds.height + spare)
+                    return picture(of: PDFDocument(data: try doc.snapshot(contentType: .pdf))!.page(at: 0)!, dpi: 72)
+                }
+                XCTAssertTrue(drawn[0] != nil && drawn[0] == drawn[1], "\(name) \(size) \(words.prefix(12))")
+            }
+        }
     }
 
     func testEditorSitsOverTheBoxAtThePagesZoom() throws {
@@ -257,7 +292,7 @@ final class TouchTests: XCTestCase {
     /// A new colour shows on a shape, and on words in a saved file, as the colour that was chosen.
     func testColourGoesToTheMarkAsChosen() throws {
         let first = FolioDocument(pdf: makePDF([["Hi"]])), words = textBox(at: CGPoint(x: 100, y: 300), on: first.pages[0])
-        (words.contents, words.bounds) = ("Hello", fit(words.bounds, around: "Hello", in: words.font!))
+        words.look = words.look.holding("Hello")
         first.add(words, to: first.pages[0], name: "Add Text")
         first.add(shape(.rect, from: CGPoint(x: 100, y: 100), to: CGPoint(x: 200, y: 200), color: Ink.black, width: 12), to: first.pages[0], name: "Add Shape")
         let (viewer, undo) = host(PDFDocument(data: try first.snapshot(contentType: .pdf))!), page = viewer.doc.pages[0]
@@ -296,7 +331,8 @@ final class TouchTests: XCTestCase {
         try reopen()
         XCTAssertEqual(try mark("Highlight").quadrilateralPoints?.count, 4)
         let words = textBox(at: CGPoint(x: 100, y: 300), on: page)
-        (words.contents, words.fontColor, words.bounds) = ("Hello", Ink.red, fit(words.bounds, around: "Hello", in: words.font!))
+        words.look = words.look.holding("Hello")
+        words.fontColor = Ink.red
         doc.add(words, to: page, name: "Add Text")
         doc.add(shape(.arrow, from: CGPoint(x: 100, y: 100), to: CGPoint(x: 300, y: 200), color: Ink.red, width: 7), to: page, name: "Add Shape")
         try reopen()
@@ -446,7 +482,7 @@ final class TouchTests: XCTestCase {
         canvas.tapped(at: at(CGPoint(x: 300, y: 600)))
         let field = try XCTUnwrap(canvas.editor).field
         XCTAssertTrue(field.isFirstResponder)
-        field.sendActions(for: .editingDidEndOnExit)   // Return
+        canvas.finishEditing()   // Esc on a keyboard
         XCTAssertTrue(pages.isFirstResponder)
         pages.resignFirstResponder()
         canvas.tapped(at: at(CGPoint(x: 300, y: 500)))

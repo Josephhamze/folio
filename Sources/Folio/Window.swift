@@ -996,7 +996,7 @@ struct CommentRow: View {
     }
 
     private func commit() {
-        if text != annotation.contents ?? "" { viewer.doc.set(\.contents, of: annotation, to: text, name: "Edit Comment") }
+        if text != annotation.contents ?? "" { viewer.doc.setWords(text, of: annotation, name: "Edit Comment") }
     }
 
     /// Commits the words as the typing ends or the row goes, and leaves settling to the next comment typed.

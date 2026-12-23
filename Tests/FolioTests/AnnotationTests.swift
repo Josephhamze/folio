@@ -83,8 +83,7 @@ final class AnnotationTests: XCTestCase {
 
     func testTextBoxWordsSitOnTheLinesBaseline() {
         let page = makePDF([["Name:"]]).page(at: 0)!, box = textBox(at: CGPoint(x: 300, y: 725), on: page)
-        box.contents = "HHHH"
-        box.bounds = fit(box.bounds, around: "HHHH", in: box.font!)
+        box.look = box.look.holding("HHHH")
         page.addAnnotation(box)
         // Neither "Name:" nor "HHHH" reaches below the baseline.
         XCTAssertEqual(inkBottom(page, in: CGRect(x: 290, y: 700, width: 150, height: 60)),
@@ -105,13 +104,116 @@ final class AnnotationTests: XCTestCase {
         return [c.redComponent, c.greenComponent, c.blueComponent].map { (Double($0) * 10).rounded() / 10 }
     }
 
-    func testFitOnlyGrowsFromTheTopLeft() {
-        let bounds = CGRect(x: 10, y: 100, width: 300, height: 40), font = NSFont(name: "Helvetica", size: 12)!
-        XCTAssertEqual(fit(bounds, around: "Hi", in: font), bounds)
-        let long = fit(bounds, around: "A line of words far longer than three hundred points of page can hold", in: font)
-        XCTAssertGreaterThan(long.width, 300)
-        XCTAssertEqual(long.minX, 10)
-        XCTAssertEqual(long.maxY, 140)
+    /// A text box grows from its top left corner to hold its words, never shrinks, and goes on below at the page's edge. One
+    /// whose words go on below already, as other apps make them, keeps its width.
+    func testTextBoxGrowsToHoldItsWords() {
+        let page = makePDF([[]]).page(at: 0)!, sentence = "A line of words far longer than three hundred points of page can hold, so it goes on for another line, and one more."
+        let look = { (bounds: CGRect, words: String) -> Look in
+            let box = PDFAnnotation(bounds: bounds, forType: .freeText, withProperties: nil)
+            (box.font, box.contents) = (NSFont(name: "Helvetica", size: 12)!, words)
+            page.addAnnotation(box)
+            return box.look
+        }
+        let short = CGRect(x: 10, y: 100, width: 300, height: 40), old = look(short, "")
+        XCTAssertEqual(old.holding("Hi").box, short)
+        let long = old.holding(sentence).box
+        XCTAssertEqual([long.minX, long.maxX, long.maxY], [10, 612, 140])
+        let lines = old.holding("One\nTwo\n\nFour").box
+        XCTAssertEqual([lines.minX, lines.width, lines.maxY], [10, 300, 140])
+        XCTAssertEqual(lines.height, 4 * 13 + 5)
+        let wrapped = look(CGRect(x: 10, y: 100, width: 200, height: 60), sentence).holding(sentence + sentence).box
+        XCTAssertEqual([wrapped.minX, wrapped.width, wrapped.maxY], [10, 200, 160])
+        XCTAssertGreaterThan(wrapped.height, 60)
+    }
+
+    /// Every line of a text box shows in the saved file, whatever its letters: more room would show no more.
+    func testEveryLineShows() throws {
+        let sentence = "A line that goes on to the page's edge and then below, with a word or two to spare, gjpq, and on again until it has to go on once more below that, gjpq."
+        for (name, size) in [("Georgia", 18), ("Helvetica", 12), ("Menlo-Regular", 10), ("TimesNewRomanPSMT", 11), ("PingFangSC-Regular", 14), ("Arial-BoldMT", 30)] as [(String, CGFloat)] {
+            for words in ["Hxgj\n\n中文gj\nÇgj", "gj\ngj\ngj\ngj\ngj\ngj\ngj", sentence, sentence + "中文字也要换行，" + sentence] {
+                let drawn = try [0, 60].map { spare -> Data? in
+                    let doc = FolioDocument(pdf: makePDF([[]])), box = textBox(at: CGPoint(x: 100, y: 700), on: doc.pages[0])
+                    doc.pages[0].addAnnotation(box)
+                    box.font = NSFont(name: name, size: size)
+                    box.look = box.look.holding(words)
+                    box.bounds = CGRect(x: box.bounds.minX, y: box.bounds.minY - spare, width: box.bounds.width, height: box.bounds.height + spare)
+                    return picture(of: PDFDocument(data: try doc.snapshot(contentType: .pdf))!.page(at: 0)!, dpi: 72)
+                }
+                XCTAssertTrue(drawn[0] != nil && drawn[0] == drawn[1], "\(name) \(size) \(words.prefix(12))")
+            }
+        }
+    }
+
+    /// On a page turned to be read, a signature, a stamp and typed words go upright where they're put, on the screen, in a
+    /// picture of the page and in the file.
+    func testMarksGoUprightOnATurnedPage() throws {
+        let stamp = Signature.image(try XCTUnwrap(Signature.lifted(from: stampPhoto())))
+        // How the marks look on a page turned this far, each cut out of the page's picture.
+        let looks = try [0, 90, 180, 270].map { turned -> [CGImage] in
+            let doc = FolioDocument(pdf: makePDF([[]], size: turned % 180 == 0 ? CGSize(width: 400, height: 300) : CGSize(width: 300, height: 400))), page = doc.pages[0]
+            page.rotation = turned
+            let paper = page.bounds(for: .mediaBox).applying(page.turn)
+            let place = { (x: CGFloat, y: CGFloat, width: CGFloat, height: CGFloat) in
+                CGRect(x: paper.minX + x, y: paper.minY + y, width: width, height: height).applying(page.turn.inverted())
+            }
+            page.addAnnotation(Signature.typed("Joseph").annotation(in: place(50, 50, 120, 40), turned: turned))
+            page.addAnnotation(stamp.annotation(in: place(250, 50, 100, 60), turned: turned))
+            let at = place(100, 200, 0, 0).origin, words = textBox(at: at, on: page)
+            page.addAnnotation(words)
+            words.look = words.look.holding("Upright\nand whole")
+            let saved = PDFDocument(data: try doc.snapshot(contentType: .pdf))!.page(at: 0)!
+            return try [page, saved].flatMap { page in
+                let picture = try XCTUnwrap(shown(page, dpi: 144))
+                return [CGRect(x: 80, y: 400, width: 280, height: 120), CGRect(x: 480, y: 360, width: 240, height: 160), CGRect(x: 180, y: 160, width: 260, height: 120)]
+                    .map { picture.cropping(to: $0)! }
+            }
+        }
+        for (turn, marks) in looks.enumerated() {
+            for (i, mark) in marks.enumerated() {
+                let (now, upright) = (dark(mark), dark(looks[0][i]))
+                XCTAssertGreaterThan(upright.count, 200)
+                XCTAssertLessThan(Double(now.symmetricDifference(upright).count), 0.12 * Double(upright.count), "mark \(i), turned \(turn * 90)")
+            }
+        }
+    }
+
+    /// The places of the picture's dark pixels.
+    private func dark(_ picture: CGImage) -> Set<Int> {
+        let context = CGContext(data: nil, width: picture.width, height: picture.height, bitsPerComponent: 8, bytesPerRow: picture.width * 4,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        context.draw(picture, in: CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
+        let pixels = context.data!.assumingMemoryBound(to: UInt8.self)
+        return Set((0..<picture.width * picture.height).filter { pixels[$0 * 4 + 1] < 128 })
+    }
+
+    /// The pen's stroke is a curve that keeps its ends and rounds its corners, and a press with no drag is a dot.
+    func testPenStrokeIsACurve() throws {
+        let points = [CGPoint(x: 100, y: 100), CGPoint(x: 150, y: 100), CGPoint(x: 150, y: 150)], stroke = ink([points], color: .red, width: 2).look.strokes[0]
+        let page = makePDF([[]]).page(at: 0)!
+        for (point, on) in [(points[0], true), (points[2], true), (points[1], false), (CGPoint(x: 143.75, y: 106.25), true)] {
+            XCTAssertEqual(stroke.copy(strokingWithWidth: 1, lineCap: .round, lineJoin: .round, miterLimit: 1).contains(point), on, "\(point)")
+        }
+        page.addAnnotation(ink([[CGPoint(x: 300, y: 300)]], color: .red, width: 12))
+        let dot = inked(page, in: CGRect(x: 250, y: 250, width: 100, height: 100)).box
+        XCTAssertEqual(dot.midX, 300, accuracy: 0.5)
+        XCTAssertEqual(dot.width, 12, accuracy: 1)
+    }
+
+    /// Words changed in the Comments pane grow their box, as one change, and a note's are its own.
+    func testNewWordsGrowTheBox() {
+        let doc = FolioDocument(pdf: makePDF([[]])), undo = manualUndo(doc), page = doc.pages[0], box = textBox(at: CGPoint(x: 100, y: 100), on: page)
+        let note = PDFAnnotation(bounds: CGRect(x: 10, y: 10, width: 24, height: 24), forType: .text, withProperties: nil), old = box.bounds
+        [box, note].forEach(page.addAnnotation)
+        act(undo) { doc.setWords("Two\nlines", of: box, name: "Edit Comment") }
+        XCTAssertEqual(box.contents, "Two\nlines")
+        XCTAssertGreaterThan(box.bounds.height, old.height + 10)
+        XCTAssertEqual(box.bounds.maxY, old.maxY, accuracy: 0.01)
+        undo.undo()
+        XCTAssertEqual(box.contents ?? "", "")
+        XCTAssertEqual(box.bounds, old)
+        act(undo) { doc.setWords("Two\nlines", of: note, name: "Edit Comment") }
+        XCTAssertEqual(note.contents, "Two\nlines")
+        XCTAssertEqual(note.bounds.size, CGSize(width: 24, height: 24))
     }
 
     func testSetFontIsOneUndoableChange() {
@@ -299,7 +401,8 @@ final class AnnotationTests: XCTestCase {
     /// the file did, and undo puts it back.
     func testAMarkReadFromAFileShowsItsNewLook() throws {
         let first = FolioDocument(pdf: makePDF([[]])), words = textBox(at: CGPoint(x: 100, y: 600), on: first.pages[0])
-        (words.contents, words.fontColor, words.bounds) = ("Hello", .red, fit(words.bounds, around: "Hello", in: words.font!))
+        words.look = words.look.holding("Hello")
+        words.fontColor = .red
         for mark in [words, shape(.line, from: CGPoint(x: 100, y: 400), to: CGPoint(x: 200, y: 400), color: .red),
                      ink([[CGPoint(x: 100, y: 200), CGPoint(x: 200, y: 200)]], color: .red, width: 2)] { first.pages[0].addAnnotation(mark) }
         let doc = FolioDocument(pdf: PDFDocument(data: try first.snapshot(contentType: .pdf))!), undo = manualUndo(doc)
@@ -351,7 +454,7 @@ final class AnnotationTests: XCTestCase {
         XCTAssertEqual(stroke.width, 2)
 
         let words = textBox(at: CGPoint(x: 100, y: 600), on: page)
-        (words.contents, words.bounds) = ("Hello", fit(words.bounds, around: "Hello", in: words.font!))
+        words.look = words.look.holding("Hello")
         let text = words.look, bigger = text.pulling(2, by: CGVector(dx: text.box.width, dy: text.box.height))
         XCTAssertEqual(try XCTUnwrap(bigger.font).pointSize, 24, accuracy: 0.01)
         XCTAssertEqual(bigger.box.width, text.box.width * 2, accuracy: 0.01)

@@ -103,7 +103,7 @@ final class Gestures: NSObject, UIGestureRecognizerDelegate {
         recognizer !== canvas.pan
     }
 
-    /// Touches on the words being typed are the text field's. Any other first has its page's form fields remembered, so a fill
+    /// Touches on the words being typed are theirs. Any other first has its page's form fields remembered, so a fill
     /// PDFKit makes from it can be undone.
     func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
         if recognizer === canvas.press {

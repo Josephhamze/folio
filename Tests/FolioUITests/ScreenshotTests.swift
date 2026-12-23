@@ -315,7 +315,7 @@ final class ScreenshotTests: XCTestCase {
         undo.tap()   // the bar's, not the keyboard's
         XCTAssertTrue(redo.isEnabled)
         XCTAssertTrue(undo.isEnabled)   // the rectangle's still there to undo
-        XCTAssertFalse(app.textFields.matching(NSPredicate(format: "value == 'Never mind'")).firstMatch.exists)
+        XCTAssertFalse(app.textViews.matching(NSPredicate(format: "value == 'Never mind'")).firstMatch.exists)
     }
 
     /// Words being typed are kept by Done, for the document to close with them, and the field stays in sight above the
@@ -324,8 +324,8 @@ final class ScreenshotTests: XCTestCase {
         openSample()
         choose("Text Box")
         point(app.frame.midX, app.frame.maxY * 0.72).tap()
-        app.typeText("Kept after closing")
-        let field = app.textFields.matching(NSPredicate(format: "value == 'Kept after closing'")).firstMatch
+        app.typeText("Kept after\nclosing")
+        let field = app.textViews.matching(NSPredicate(format: "value == %@", "Kept after\nclosing")).firstMatch
         // In sight: under Undo, Redo and Done, and over Markup's tools, which ride on the keyboard. Told by its frame:
         // isHittable has said no while the field showed whole, just over the bar.
         XCTAssertTrue(field.waitForExistence(timeout: 5))
@@ -339,7 +339,7 @@ final class ScreenshotTests: XCTestCase {
         XCTAssert(app.buttons["Markup"].waitForExistence(timeout: 10))
         showPanes()
         app.buttons["Comments"].firstMatch.tap()
-        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "value == 'Kept after closing'")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "value == %@", "Kept after\nclosing")).firstMatch.waitForExistence(timeout: 5))
     }
 
     /// A note's comment being typed is kept by Done, for the document to close with it. On iPad the panes leave Done in reach.

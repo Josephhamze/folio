@@ -125,7 +125,7 @@ private func lineBox(_ start: CGPoint, _ end: CGPoint, width: CGFloat) -> CGRect
     return extent([[start, end]]).insetBy(dx: -room, dy: -room)
 }
 
-/// Strokes in page space, as one ink annotation. Its paths are relative to its bounds.
+/// Strokes in page space, smoothed, as one ink annotation. Its paths are relative to its bounds. A stroke of one point is a dot.
 func ink(_ strokes: [[CGPoint]], color: NSColor, width: CGFloat) -> PDFAnnotation {
     let bounds = extent(strokes).insetBy(dx: -width, dy: -width)
     let a = PDFAnnotation(bounds: bounds, forType: .ink, withProperties: nil)
@@ -134,7 +134,7 @@ func ink(_ strokes: [[CGPoint]], color: NSColor, width: CGFloat) -> PDFAnnotatio
     a.border?.lineWidth = width
     for stroke in strokes {
         let line = CGMutablePath()
-        line.addLines(between: stroke.map { CGPoint(x: $0.x - bounds.minX, y: $0.y - bounds.minY) })
+        line.addLines(between: curve(spaced(stroke), step: 2).map { CGPoint(x: $0.x - bounds.minX, y: $0.y - bounds.minY) })
         a.add(path(line, width: width))
     }
     return a
@@ -161,18 +161,32 @@ func coverLine(at point: CGPoint, on page: PDFPage) -> PDFAnnotation? {
     return a
 }
 
+extension PDFPage {
+    /// From the page's space to one turned as the page shows, where across is across and up is up.
+    var turn: CGAffineTransform {
+        switch rotation {
+        case 90: CGAffineTransform(a: 0, b: -1, c: 1, d: 0, tx: 0, ty: 0)
+        case 180: CGAffineTransform(a: -1, b: 0, c: 0, d: -1, tx: 0, ty: 0)
+        case 270: CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 0, ty: 0)
+        default: .identity
+        }
+    }
+}
+
 /// An empty text box at `point` in the font, size and colour of the nearest text on the page, so what is typed matches it.
 /// At the height of a line it takes that line's nearest text and puts the words on its baseline; elsewhere it is centred on
 /// the point. A page with no text gets Helvetica 12 in black, a font every PDF app has.
 func textBox(at point: CGPoint, on page: PDFPage) -> PDFAnnotation {
+    // All as the page shows, since PDFKit draws a text box's words upright on a turned page.
+    let turn = page.turn, point = point.applying(turn)
     // Each run of one font and colour on the page, with its line's bounds.
     var runs: [(bounds: CGRect, line: CGRect, style: [NSAttributedString.Key: Any])] = []
     for line in page.selection(for: page.bounds(for: .mediaBox))?.selectionsByLine() ?? [] {
         guard let text = line.attributedString else { continue }
-        let start = line.range(at: 0, on: page).location, bounds = line.bounds(for: page)
+        let start = line.range(at: 0, on: page).location, bounds = line.bounds(for: page).applying(turn)
         text.enumerateAttributes(in: NSRange(location: 0, length: text.length)) { style, range, _ in
             let run = page.selection(for: NSRange(location: start + range.location, length: range.length))?.bounds(for: page) ?? .zero
-            if !run.isEmpty { runs.append((run, bounds, style)) }
+            if !run.isEmpty { runs.append((run.applying(turn), bounds, style)) }
         }
     }
     let distance = { (r: CGRect) in hypot(max(r.minX - point.x, 0, point.x - r.maxX), max(r.minY - point.y, 0, point.y - r.maxY)) }
@@ -182,7 +196,8 @@ func textBox(at point: CGPoint, on page: PDFPage) -> PDFAnnotation {
     // descent and 3.5 pt over its ascent puts them on the line's baseline.
     let font = near?.style[.font] as? NSFont ?? NSFont(name: "Helvetica", size: 12)!, height = font.ascender - font.descender + 5.5
     let y = beside.isEmpty ? point.y - height / 2 : near!.line.minY - 2
-    let box = PDFAnnotation(bounds: CGRect(x: point.x - 2, y: y, width: font.pointSize, height: height), forType: .freeText, withProperties: nil)
+    let place = CGRect(x: point.x - 2, y: y, width: font.pointSize, height: height).applying(turn.inverted())
+    let box = PDFAnnotation(bounds: place, forType: .freeText, withProperties: nil)
     box.font = font
     box.fontColor = near?.style[.foregroundColor] as? NSColor ?? .black
     box.color = .clear
@@ -191,12 +206,23 @@ func textBox(at point: CGPoint, on page: PDFPage) -> PDFAnnotation {
     return box
 }
 
-/// `bounds` grown to hold `text` in `font`, from the same top left corner. Never shrunk: an Edit Text cover that shrank would
-/// uncover the line beneath it.
-func fit(_ bounds: CGRect, around text: String, in font: NSFont) -> CGRect {
-    let size = (text as NSString).size(withAttributes: [.font: font])
-    let width = max(bounds.width, size.width + 8), height = max(bounds.height, size.height + 4)
-    return CGRect(x: bounds.minX, y: bounds.maxY - height, width: width, height: height)
+/// The room `text` takes as PDFKit sets it in a text box, going on below at this width: each line's height above and below its
+/// baseline, rounded up, for the tallest letters in it.
+func room(for text: String, in font: NSFont, across width: CGFloat = .infinity) -> CGSize {
+    var room = CGSize.zero
+    for words in text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline) {
+        let line = NSAttributedString(string: words.isEmpty ? " " : String(words), attributes: [.font: font])   // an empty line has the font's height
+        let setter = CTTypesetterCreateWithAttributedString(line)
+        var at = 0
+        while at < line.length {
+            let range = CFRange(location: at, length: max(1, CTTypesetterSuggestLineBreak(setter, at, min(width, 1e6))))
+            var (above, below): (CGFloat, CGFloat) = (0, 0)
+            room.width = max(room.width, CTLineGetTypographicBounds(CTTypesetterCreateLine(setter, range), &above, &below, nil))
+            room.height += above.rounded(.up) + below.rounded(.up)
+            at += range.length
+        }
+    }
+    return room
 }
 
 extension PDFAnnotation {
@@ -217,6 +243,8 @@ extension PDFAnnotation {
 /// font, its colour and its thickness.
 struct Look {
     let type: String
+    /// The page it's on, or will be.
+    var page: PDFPage?
     var box: CGRect
     var ends: [CGPoint] = []
     var strokes: [CGPath] = []
@@ -254,9 +282,26 @@ struct Look {
         new.box = box.applying(scale)
         new.strokes = strokes.map { $0.copy(using: &scale)! }
         if let font {
-            let grown = font.withSize(font.pointSize * by.y)
-            (new.font, new.box) = (grown, fit(new.box, around: words, in: grown))
+            new.font = font.withSize(font.pointSize * by.y)
+            return new.holding(words)
         }
+        return new
+    }
+
+    /// A text box's look with these words, in this font if there's one, and its box grown to hold them. Its top left corner
+    /// stays, as the page shows. It grows across to the page's edge, where the words go on below; one whose words went on
+    /// below already keeps its width. Never shrunk: an Edit Text cover that shrank would uncover the line beneath it.
+    func holding(_ text: String, in other: NSFont? = nil) -> Look {
+        guard let old = font else { return self }
+        var new = self
+        let font = other ?? old, turn = page?.turn ?? .identity, seen = box.applying(turn), before = room(for: words, in: old)
+        let edge = page.map { max($0.bounds(for: .cropBox).applying(turn).maxX - seen.minX, 72) } ?? .infinity
+        let wraps = before.width > seen.width && seen.height > before.height + old.pointSize
+        // PDFKit keeps 2 points clear on every side, and up to half a point more below.
+        let width = wraps ? seen.width : max(seen.width, min(room(for: text, in: font).width + 8, edge))
+        let height = max(seen.height, room(for: text, in: font, across: width - 4).height + 5)
+        new.box = CGRect(x: seen.minX, y: seen.maxY - height, width: width, height: height).applying(turn.inverted())
+        (new.words, new.font) = (text, font)
         return new
     }
 }
@@ -266,7 +311,7 @@ extension PDFAnnotation {
         get {
             var place = CGAffineTransform(translationX: bounds.minX, y: bounds.minY)
             let text = type == "FreeText"
-            return Look(type: type ?? "", box: bounds, ends: type == "Line" ? [startPoint, endPoint].map { $0.applying(place) } : [],
+            return Look(type: type ?? "", page: page, box: bounds, ends: type == "Line" ? [startPoint, endPoint].map { $0.applying(place) } : [],
                         strokes: type == "Ink" ? (paths ?? []).map { $0.cgPath.copy(using: &place)! } : [], words: text ? contents ?? "" : "",
                         font: text ? font ?? .systemFont(ofSize: 12) : nil, color: text ? fontColor ?? .black : color, width: border?.lineWidth ?? 1)
         }
@@ -372,21 +417,18 @@ enum Signature: Codable, Equatable {
         return path.copy(using: &fit)!
     }
 
-    /// The signature fitted into `rect`, keeping its shape, in this colour unless it's a picture.
-    func annotation(in rect: CGRect, type: PDFAnnotationSubtype = .stamp, color: NSColor = .black) -> PDFAnnotation {
-        if case .image(let png) = self, let picture = Self.picture(png) {
-            let scale = min(rect.width / CGFloat(picture.width), rect.height / CGFloat(picture.height))
-            let size = CGSize(width: CGFloat(picture.width) * scale, height: CGFloat(picture.height) * scale)
-            let a = SignatureAnnotation(bounds: CGRect(origin: CGPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2), size: size),
-                                        forType: type, withProperties: nil)
-            a.picture = picture
-            return a
-        }
-        let path = path(in: rect)
-        let a = SignatureAnnotation(bounds: path.boundingBoxOfPath, forType: type, withProperties: nil)
-        var origin = CGAffineTransform(translationX: -a.bounds.minX, y: -a.bounds.minY)
-        a.outline = path.copy(using: &origin)!
-        a.color = color
+    /// The signature in the middle of `rect`, as large as fits, in this colour unless it's a picture, and upright on a page
+    /// turned by `turned` degrees.
+    func annotation(in rect: CGRect, turned: Int = 0, type: PDFAnnotationSubtype = .stamp, color: NSColor = .black) -> PDFAnnotation {
+        var picture: CGImage?
+        if case .image(let png) = self { picture = Self.picture(png) }
+        let outline = path, shape = picture.map { CGSize(width: $0.width, height: $0.height) } ?? outline.boundingBoxOfPath.size
+        let across = turned % 180 == 0 ? shape : CGSize(width: shape.height, height: shape.width)
+        let scale = min(rect.width / across.width, rect.height / across.height), size = CGSize(width: across.width * scale, height: across.height * scale)
+        let a = SignatureAnnotation(bounds: CGRect(origin: CGPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2), size: size),
+                                    forType: type, withProperties: nil)
+        (a.picture, a.outline, a.turned) = (picture, outline, turned)
+        if picture == nil { a.color = color }
         return a
     }
 
@@ -458,15 +500,24 @@ enum Signature: Codable, Equatable {
 final class SignatureAnnotation: PDFAnnotation {
     var outline: CGPath = CGMutablePath()
     var picture: CGImage?
+    /// How far its page was turned when it was placed, in degrees, for it to go upright.
+    var turned = 0
 
     override func draw(with box: PDFDisplayBox, in context: CGContext) {
         context.saveGState()
+        // PDFKit shows and saves a mark in a context cut to its bounds. Drawing the whole page, to print or for a thumbnail,
+        // it leaves the page's turn and crop to the mark.
+        if !bounds.insetBy(dx: -1, dy: -1).contains(context.boundingBoxOfClipPath) { page?.transform(context, for: box) }
+        context.translateBy(x: bounds.midX, y: bounds.midY)
+        context.rotate(by: CGFloat(turned) * .pi / 180)
+        let size = turned % 180 == 0 ? bounds.size : CGSize(width: bounds.height, height: bounds.width)
+        let rect = CGRect(x: -size.width / 2, y: -size.height / 2, width: size.width, height: size.height)
         if let picture {
             context.interpolationQuality = .high
-            context.draw(picture, in: bounds)
+            context.draw(picture, in: rect)
         } else if case let box = outline.boundingBoxOfPath, !box.isEmpty {
-            context.translateBy(x: bounds.minX, y: bounds.minY)
-            context.scaleBy(x: bounds.width / box.width, y: bounds.height / box.height)
+            context.translateBy(x: rect.minX, y: rect.minY)
+            context.scaleBy(x: rect.width / box.width, y: rect.height / box.height)
             context.translateBy(x: -box.minX, y: -box.minY)
             context.addPath(outline)
             context.setFillColor(color.cgColor)
@@ -478,34 +529,45 @@ final class SignatureAnnotation: PDFAnnotation {
     /// PDFKit copies a page's annotations this way, for Extract and Split, and would leave the outline and picture behind.
     override func copy(with zone: NSZone? = nil) -> Any {
         let copy = super.copy(with: zone) as! SignatureAnnotation
-        copy.outline = outline
-        copy.picture = picture
+        (copy.outline, copy.picture, copy.turned) = (outline, picture, turned)
         return copy
     }
+}
+
+/// The stroke's points, but those less than a point from the last, which are the hand's tremble.
+private func spaced(_ stroke: [CGPoint]) -> [SIMD3<Double>] {
+    stroke.reduce(into: []) { points, p in
+        if points.last.map({ hypot(p.x - $0.x, p.y - $0.y) >= 1 }) ?? true { points.append(SIMD3(p.x, p.y, 0)) }
+    }
+}
+
+/// The points smoothed, as points about `step` apart: each is the control of a quadratic curve from the midpoint before it to
+/// the one after, and the ends are the ends. What goes with x and y goes along.
+private func curve(_ points: [SIMD3<Double>], step: Double) -> [SIMD3<Double>] {
+    let ends = [points[0]] + zip(points, points.dropFirst()).map { ($0 + $1) / 2 } + [points[points.count - 1]]
+    var samples = [points[0]]
+    for (i, c) in points.enumerated() {
+        let a = ends[i], b = ends[i + 1], steps = max(1, Int((hypot(c.x - a.x, c.y - a.y) + hypot(b.x - c.x, b.y - c.y)) / step))
+        for part in 1...steps {
+            let t = Double(part) / Double(steps)
+            samples.append((1 - t) * (1 - t) * a + 2 * (1 - t) * t * c + t * t * b)
+        }
+    }
+    return samples
 }
 
 /// A stroke of the pen as ink, an outline to fill: smoothed into curves between the midpoints of its points, and thinner
 /// where the pen moved faster. The points come at a steady rate, so the gap between two is the speed.
 private func inked(_ stroke: [CGPoint]) -> CGPath {
-    var points: [SIMD3<Double>] = []   // x, y and the speed there, then the width
-    for p in stroke where points.last.map({ hypot(p.x - $0.x, p.y - $0.y) >= 1 }) ?? true {
-        let gap = points.last.map { hypot(p.x - $0.x, p.y - $0.y) } ?? 0, speed = 0.7 * gap + 0.3 * (points.last?.z ?? 0)
-        points.append(SIMD3(p.x, p.y, speed))
+    var points = spaced(stroke)   // x, y and the speed there, then the width
+    for i in points.indices.dropFirst() {
+        points[i].z = 0.7 * hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y) + 0.3 * points[i - 1].z
     }
     points = points.map { SIMD3($0.x, $0.y, max(3.5 / (1 + $0.z / 10), 1)) }
     guard points.count > 1 else {
         return CGPath(ellipseIn: CGRect(x: stroke[0].x - 1.75, y: stroke[0].y - 1.75, width: 3.5, height: 3.5), transform: nil)
     }
-    // Each point is the control of a quadratic curve from the midpoint before it to the one after; the ends are the ends.
-    let ends = [points[0]] + zip(points, points.dropFirst()).map { ($0 + $1) / 2 } + [points[points.count - 1]]
-    var samples = [points[0]]
-    for (i, c) in points.enumerated() {
-        let a = ends[i], b = ends[i + 1], steps = max(1, Int((hypot(c.x - a.x, c.y - a.y) + hypot(b.x - c.x, b.y - c.y)) / 4))
-        for step in 1...steps {
-            let t = Double(step) / Double(steps)
-            samples.append((1 - t) * (1 - t) * a + 2 * (1 - t) * t * c + t * t * b)
-        }
-    }
+    let samples = curve(points, step: 4)
     // Half the width out to the left of each sample, round the end, back along the right and round the start.
     let normals = samples.indices.map { i in
         let d = samples[min(i + 1, samples.count - 1)] - samples[max(i - 1, 0)]
@@ -561,9 +623,13 @@ extension FolioDocument {
 
     /// Puts the text box in `font`, grown to hold its words in it.
     func setFont(_ font: NSFont, of box: PDFAnnotation) {
-        var look = box.look
-        (look.font, look.box) = (font, fit(look.box, around: look.words, in: font))
-        set(look, of: box, name: "Change Font")
+        let look = box.look
+        set(look.holding(look.words, in: font), of: box, name: "Change Font")
+    }
+
+    /// Puts these words in the mark, a text box grown to hold them.
+    func setWords(_ words: String, of a: PDFAnnotation, name: String) {
+        if a.type == "FreeText" { set(a.look.holding(words), of: a, name: name) } else { set(\.contents, of: a, to: words, name: name) }
     }
 
     /// Copies of the mark on every other page, at the same place on each, as one change: initials on each page of a

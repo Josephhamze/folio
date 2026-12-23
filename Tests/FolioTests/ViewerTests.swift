@@ -60,7 +60,7 @@ final class ViewerTests: XCTestCase {
         viewer.canvas.document = viewer.doc.pdf
         let words = { page.annotations.map { $0.contents ?? "" } }
         viewer.canvas.edit(textBox(at: CGPoint(x: 300, y: 725), on: page), on: page, adding: "Add Text")
-        viewer.canvas.editor!.field.stringValue = "Jo"
+        viewer.canvas.editor!.field.string = "Jo"
         act(undo) { viewer.canvas.finishEditing() }
         XCTAssertEqual(words(), ["Jo"])
         XCTAssertEqual(undo.undoActionName, "Add Text")
@@ -72,10 +72,45 @@ final class ViewerTests: XCTestCase {
         XCTAssertEqual(words(), [])
         // An emptied cover blanks out its line.
         viewer.canvas.edit(coverLine(at: CGPoint(x: 90, y: 725), on: page)!, on: page, adding: "Edit Text")
-        viewer.canvas.editor!.field.stringValue = ""
+        viewer.canvas.editor!.field.string = ""
         act(undo) { viewer.canvas.finishEditing() }
         XCTAssertEqual(words(), [""])
         XCTAssertEqual(undo.undoActionName, "Edit Text")
+    }
+
+    /// While typing, Return starts a line, the words show at the page's zoom in the box they'll have, ⌘Z takes back the typing
+    /// alone, and Esc ends it.
+    func testReturnStartsALineAndEscEndsTheTyping() throws {
+        let viewer = Viewer(doc: FolioDocument(pdf: makePDF([["Name:"]]))), page = viewer.doc.pages[0], undo = manualUndo(viewer.doc), canvas = viewer.canvas
+        let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 600, height: 400), styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = canvas
+        canvas.document = viewer.doc.pdf
+        canvas.scaleFactor = 2
+        canvas.layoutDocumentView()
+        canvas.edit(textBox(at: CGPoint(x: 300, y: 725), on: page), on: page, adding: "Add Text")
+        let (field, box) = try (XCTUnwrap(canvas.editor).field, XCTUnwrap(canvas.editor).box)
+        XCTAssertTrue(window.firstResponder === field)
+        let key = { (characters: String, code: UInt16) in
+            field.keyDown(with: NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                                                 characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code)!)
+        }
+        key("J", 38)
+        key("\r", 36)
+        key("o", 31)
+        XCTAssertEqual(field.string, "J\no")
+        let shown = canvas.convert(field.bounds, from: field)
+        XCTAssertEqual(field.font!.pointSize * canvas.convert(CGRect(x: 0, y: 0, width: 1, height: 1), from: field).height, 36, accuracy: 0.01)
+        XCTAssertEqual(viewer.doc.revision, 0)
+        field.undoManager?.undo()
+        XCTAssertNotEqual(field.string, "J\no")
+        field.undoManager?.redo()
+        act(undo) { key("\u{1b}", 53) }
+        XCTAssertNil(canvas.editor)
+        XCTAssertTrue(window.firstResponder === canvas)
+        XCTAssertEqual(page.annotations.map { $0.contents ?? "" }, ["J\no"])
+        let placed = canvas.convert(box.bounds, from: page)
+        for (a, b) in [(shown.minX, placed.minX), (shown.minY, placed.minY), (shown.width, placed.width), (shown.height, placed.height)] { XCTAssertEqual(a, b, accuracy: 0.5) }
+        XCTAssertEqual(box.bounds.height, 2 * 21 + 5, accuracy: 0.01)
     }
 
     func testDraggedShapeIsOneUndoStep() {
@@ -283,7 +318,7 @@ final class ViewerTests: XCTestCase {
         XCTAssertFalse(viewer.hasWidth)
         viewer.ink.color = Ink.red
         XCTAssertFalse(undo.canUndo)
-        viewer.canvas.editor!.field.stringValue = "Jo"
+        viewer.canvas.editor!.field.string = "Jo"
         act(undo) { viewer.canvas.finishEditing() }
         let box = try XCTUnwrap(page.annotations.first)
         XCTAssertEqual(box.contents, "Jo")
@@ -465,7 +500,7 @@ final class ViewerTests: XCTestCase {
         viewer.canvas.document = viewer.doc.pdf
         let box = textBox(at: CGPoint(x: 300, y: 725), on: page)
         viewer.canvas.edit(box, on: page, adding: "Add Text")
-        viewer.canvas.editor!.field.stringValue = "Jo"
+        viewer.canvas.editor!.field.string = "Jo"
         // Format › Font › Bigger, which the Fonts panel's size works through too.
         let bigger = NSMenuItem()
         bigger.tag = Int(NSFontAction.sizeUpFontAction.rawValue)
@@ -490,8 +525,7 @@ final class ViewerTests: XCTestCase {
         viewer.canvas.document = viewer.doc.pdf
         viewer.doc.undo = document.undoManager
         viewer.canvas.edit(textBox(at: CGPoint(x: 300, y: 725), on: page), on: page, adding: "Add Text")
-        let typing = try XCTUnwrap(viewer.canvas.editor?.field.currentEditor() as? NSTextView)
-        typing.insertText("Jo", replacementRange: NSRange(location: NSNotFound, length: 0))
+        try XCTUnwrap(viewer.canvas.editor).field.insertText("Jo", replacementRange: NSRange(location: NSNotFound, length: 0))
         // Closes as the close button, ⌘W and ⌘Q do, and answers the question.
         let close = { (answer: String) in
             self.closes = nil
