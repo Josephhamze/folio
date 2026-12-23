@@ -240,7 +240,7 @@ final class Canvas: PDFView {
             return false
         case .note:
             let note = PDFAnnotation(bounds: CGRect(x: point.x - 12, y: point.y - 12, width: 24, height: 24), forType: .text, withProperties: nil)
-            note.color = viewer.color
+            note.color = viewer.ink.color
             viewer.doc.add(note, to: page, name: "Add Note")
             viewer.show(.comments)
             viewer.focusNote = note
@@ -294,11 +294,12 @@ final class Canvas: PDFView {
         case .rect, .oval, .line, .arrow, .redact, .pen, .sign, .initial, .stamp:
             stroke.append(point)
             draft.map(page.removeAnnotation)
+            let ink = viewer.ink
             draft = switch viewer.tool {
-            case .pen: ink([stroke], color: viewer.color, width: 2)
+            case .pen: Folio.ink([stroke], color: ink.color, width: ink.width)
             // As ink while it's sized: iOS's PDFKit leaves the picture of each stamp taken off a page on the screen.
-            case .sign, .initial, .stamp: Signature[viewer.tool]?.annotation(in: CGRect(origin: from, size: .zero).union(CGRect(origin: point, size: .zero)), type: .ink)
-            default: shape(viewer.tool, from: from, to: point, color: viewer.color)
+            case .sign, .initial, .stamp: Signature[viewer.tool]?.annotation(in: CGRect(origin: from, size: .zero).union(CGRect(origin: point, size: .zero)), type: .ink, color: ink.color)
+            default: shape(viewer.tool, from: from, to: point, color: ink.color, width: ink.width)
             }
             draft.map(page.addAnnotation)
             sharpenAnnotations()
@@ -337,7 +338,7 @@ final class Canvas: PDFView {
             let sized = hypot(point.x - from.x, point.y - from.y) < 20 ? nil : draft?.bounds
             let usual = viewer.tool == .stamp ? CGSize(width: 120, height: 120) : CGSize(width: 180, height: 45)
             let placed = signature.annotation(in: sized ?? CGRect(x: point.x - usual.width / 2, y: point.y - usual.height / 2,
-                                                                         width: usual.width, height: usual.height))
+                                                                         width: usual.width, height: usual.height), color: viewer.ink.color)
             viewer.doc.add(placed, to: page, name: viewer.tool.name)
             viewer.tool = .select
             selected = placed
@@ -349,9 +350,9 @@ final class Canvas: PDFView {
     /// One highlight, underline or strike-through for each line of the selection, in the tool's colour, as one change.
     func markUp(_ selection: PDFSelection) {
         let type: PDFAnnotationSubtype = viewer.tool == .highlight ? .highlight : viewer.tool == .underline ? .underline : .strikeOut
-        let marks = markups(selection, type: type, color: viewer.color)
+        let marks = markups(selection, type: type, color: viewer.ink.color)
         guard !marks.isEmpty else { return }
-        viewer.doc.change(viewer.tool.name, do: { marks.forEach { $0.page.addAnnotation($0.annotation) } },
+        viewer.doc.change(viewer.tool.name, quick: true, do: { marks.forEach { $0.page.addAnnotation($0.annotation) } },
                           undo: { marks.forEach { $0.page.removeAnnotation($0.annotation) } })
     }
 
@@ -529,6 +530,7 @@ final class Canvas: PDFView {
         field.becomeFirstResponder()
         #endif
         editor = (field, box, page, name)
+        viewer.typing = box
     }
 
     #if os(macOS)
@@ -556,6 +558,7 @@ final class Canvas: PDFView {
     @objc func finishEditing() {
         guard let (field, box, page, adding) = editor else { return }
         editor = nil
+        viewer.typing = nil
         #if os(macOS)
         editing?.objectDidEndEditing(self)
         NSFontManager.shared.target = nil
@@ -606,7 +609,7 @@ final class Canvas: PDFView {
             }
             self.fields = values
         }
-        viewer.doc.change("Fill Form", do: { fill(new) }, undo: { fill(old) })
+        viewer.doc.change("Fill Form", quick: true, do: { fill(new) }, undo: { fill(old) })
     }
 }
 

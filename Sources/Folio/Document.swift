@@ -23,6 +23,8 @@ final class FolioDocument: ReferenceFileDocument, @unchecked Sendable {
     /// What the file allows without its permissions password once it's saved, when that was set here.
     var newRestrictions: Restrictions?
     @ObservationIgnored weak var undo: UndoManager?
+    /// The PDF that `saveWhole` has seen to.
+    @ObservationIgnored private weak var savedWhole: PDFDocument?
 
     init() {
         pdf = PDFDocument()
@@ -32,14 +34,36 @@ final class FolioDocument: ReferenceFileDocument, @unchecked Sendable {
     init(pdf: PDFDocument) {
         self.pdf = pdf
         noteRestrictions()
+        mend()
     }
 
-    init(configuration: ReadConfiguration) throws {
+    convenience init(configuration: ReadConfiguration) throws {
         guard let data = configuration.file.regularFileContents, let pdf = PDFDocument(data: data) else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        self.pdf = pdf
-        noteRestrictions()
+        self.init(pdf: pdf)
+    }
+
+    /// Puts back what Folio 1.0 lost of its marks where it saved them on version 27 (see `saveWhole`), for when they're changed:
+    /// the font and colour of a text box, which the file has as a name, passed over by PDFKit, and that it has no frame; and
+    /// the 2 points each of its lines was thick.
+    private func mend() {
+        guard !pdf.isLocked, let file = pdf.documentRef, file.numberOfPages > 0 else { return }
+        for number in 1...file.numberOfPages {
+            var marks: CGPDFArrayRef?
+            guard let page = file.page(at: number)?.dictionary, CGPDFDictionaryGetArray(page, "Annots", &marks), let marks else { continue }
+            for i in 0..<CGPDFArrayGetCount(marks) {
+                var mark: CGPDFDictionaryRef?, style: CGPDFDictionaryRef?, font: UnsafePointer<CChar>?
+                guard CGPDFArrayGetDictionary(marks, i, &mark), let mark else { continue }
+                let lostFont = CGPDFDictionaryGetName(mark, "DA", &font)
+                guard lostFont || CGPDFDictionaryGetDictionary(mark, "BS", &style) && CGPDFDictionaryGetCount(style!) == 0,
+                      let marks = pdf.page(at: number - 1)?.annotations, marks.indices.contains(i) else { continue }
+                if lostFont { marks[i].setValue("/" + String(cString: font!), forAnnotationKey: .defaultAppearance) }
+                let border = PDFBorder()
+                border.lineWidth = lostFont ? 0 : 2
+                marks[i].border = border
+            }
+        }
     }
 
     /// Notes what a restricted file allows, which PDFKit tells only until the permissions password is typed.
@@ -102,7 +126,10 @@ final class FolioDocument: ReferenceFileDocument, @unchecked Sendable {
         let opening = pdf.isLocked
         guard pdf.unlock(withPassword: password), opening || pdf.permissionsStatus == .owner else { return false }
         self.password = password
-        if opening { opensWith = password }
+        if opening {
+            opensWith = password
+            mend()
+        }
         if pdf.permissionsStatus == .owner { ownRestrictions?.password = password } else { noteRestrictions() }
         revision += 1
         return true
@@ -116,12 +143,26 @@ final class FolioDocument: ReferenceFileDocument, @unchecked Sendable {
     }
 
     /// Runs `redo` and registers `revert` under `name`, in English, which Edit › Undo shows in the language Folio shows.
-    /// Undoing registers the pair the other way round, so redo works.
-    func change(_ name: String, do redo: @escaping () -> Void, undo revert: @escaping () -> Void) {
+    /// Undoing registers the pair the other way round, so redo works. `quick` says PDFKit saves the change right in the quick
+    /// way it has from version 27: see `saveWhole`.
+    func change(_ name: String, quick: Bool = false, do redo: @escaping () -> Void, undo revert: @escaping () -> Void) {
+        if !quick { saveWhole() }
         redo()
         revision += 1
-        undo?.registerUndo(withTarget: self) { $0.change(name, do: revert, undo: redo) }
+        undo?.registerUndo(withTarget: self) { $0.change(name, quick: quick, do: revert, undo: redo) }
         undo?.setActionName(NSLocalizedString(name, comment: ""))
+    }
+
+    /// From version 27, PDFKit saves an opened file by adding what changed to its end, which is quick however long the file
+    /// is, but loses the font of a text box, the thickness of a line and any change to the bookmarks. Once the file's list
+    /// of pages has changed it writes the whole file, with all of them, as version 26 always does: a blank page put on the end
+    /// and taken off again is enough, and leaves the file's own pages, and the page in view, alone.
+    private func saveWhole() {
+        guard #available(iOS 27, macOS 27, *), savedWhole !== pdf else { return }
+        savedWhole = pdf
+        let count = pdf.pageCount
+        pdf.insert(PDFPage(), at: count)
+        if pdf.pageCount > count { pdf.removePage(at: count) }
     }
 
     /// What a file allows without its permissions password. Changes are changing, assembling, commenting and filling in

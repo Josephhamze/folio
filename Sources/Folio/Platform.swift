@@ -7,4 +7,10 @@ typealias NSFont = UIFont
 typealias NSImage = UIImage
 typealias NSBezierPath = UIBezierPath
 typealias NSView = UIView
+
+extension UIColor {
+    convenience init(srgbRed red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat) {
+        self.init(red: red, green: green, blue: blue, alpha: alpha)
+    }
+}
 #endif

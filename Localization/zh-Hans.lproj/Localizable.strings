@@ -24,12 +24,15 @@
 "Arrow" = "箭头";
 "Author" = "作者";
 "Auto" = "自动";
+"Black" = "黑色";
 "Black & White" = "黑白";
+"Blue" = "蓝色";
 "Bookmarks" = "书签";
 "Cancel" = "取消";
 "Change Colour" = "更改颜色";
 "Change Font" = "更改字体";
 "Change Properties" = "更改属性";
+"Change Thickness" = "更改粗细";
 "Choose Folder…" = "选择文件夹…";
 "Clear" = "清除";
 "Colour" = "颜色";
@@ -64,6 +67,8 @@
 "Folio saves your changes as you make them" = "Folio 会随时存储你的更改";
 "Found no pages to insert: a PDF with a password or restrictions gives none" = "没有可插入的页面：带密码或限制的 PDF 不提供页面";
 "Found no text to recognize" = "未找到可识别的文本";
+"Green" = "绿色";
+"Grey" = "灰色";
 "Greyscale" = "灰度";
 "Highlight" = "高亮";
 "Hold still" = "请保持不动";
@@ -102,7 +107,9 @@
 "Open Files" = "打开“文件”";
 "Open Settings" = "打开设置";
 "Open…" = "打开…";
+"Orange" = "橙色";
 "Organize Pages" = "整理页面";
+"Other Colour…" = "其他颜色…";
 "Oval" = "椭圆";
 "Page" = "页码";
 "Page %lld" = "第 %lld 页";
@@ -116,11 +123,13 @@
 "Permissions password" = "权限密码";
 "Photo" = "照片";
 "Photos…" = "照片…";
+"Pink" = "粉色";
 "Point the camera at a page" = "将相机对准页面";
 "Previous" = "上一个";
 "Print…" = "打印…";
 "Properties" = "属性";
 "Properties…" = "属性…";
+"Purple" = "紫色";
 "Read Mode" = "阅读模式";
 "Recent" = "最近使用";
 "Recognize Text" = "识别文本";
@@ -129,6 +138,7 @@
 "Recognizing text…" = "正在识别文本…";
 "Recognizing text… %lld of %lld" = "正在识别文本… 第 %lld 页，共 %lld 页";
 "Rectangle" = "矩形";
+"Red" = "红色";
 "Redact" = "涂黑";
 "Redacted %lld pages" = "已涂黑 %lld 页";
 "Redacted 1 page" = "已涂黑 1 页";
@@ -136,6 +146,7 @@
 "Reduce File Size" = "减小文件大小";
 "Reducing file size…" = "正在减小文件大小…";
 "Remove Password" = "移除密码";
+"Resize" = "调整大小";
 "Restrict printing, copying and changes" = "限制打印、拷贝和更改";
 "Rotate" = "旋转";
 "Rotate Left" = "向左旋转";
@@ -173,6 +184,7 @@
 "The password comes off once the file is saved" = "文件存储后将移除密码";
 "The password goes on once the file is saved" = "文件存储后将设置密码";
 "There's no ink in that picture. Try one of it on white paper." = "这张图片里没有墨迹。请试试白纸上的照片。";
+"Thickness %lld" = "粗细 %lld";
 "This document is protected." = "此文稿受保护。";
 "This replaces the file's own password and restrictions." = "这将替换文件原有的密码和限制。";
 "Thumbnails" = "缩略图";
@@ -190,6 +202,7 @@
 "Use only English letters, digits and symbols." = "只能使用英文字母、数字和符号。";
 "Whole Photo" = "整张照片";
 "Wrong password" = "密码错误";
+"Yellow" = "黄色";
 "Your initials" = "你的姓名缩写";
 "Your name" = "你的姓名";
 "Zoom In" = "放大";

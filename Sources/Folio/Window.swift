@@ -65,7 +65,8 @@ final class Viewer {
     }
     /// The mark the select tool picked, for the views: the page view's `selected`.
     var mark: PDFAnnotation?
-    var color = NSColor.systemYellow
+    /// The text box being typed into.
+    var typing: PDFAnnotation?
     /// The index of the page in view.
     var pageIndex = 0
     /// A note just added, whose comment field takes the keys.
@@ -402,12 +403,6 @@ struct DocumentView: View {
                 if let mark = viewer.canvas.selected, mark.page?.document !== viewer.doc.pdf { viewer.canvas.selected = nil }
                 viewer.canvas.outlineSelection()
                 viewer.canvas.sharpenAnnotations()
-            }
-            .onChange(of: viewer.color) {
-                guard let a = viewer.canvas.selected else { return }
-                var look = a.look
-                look.color = viewer.color
-                viewer.doc.set(look, of: a, name: "Change Colour")
             }
             .sheet(item: $viewer.sheet) { sheet in
                 if case .signature(let tool) = sheet { SignatureSheet(viewer: viewer, tool: tool) }
@@ -775,7 +770,7 @@ struct ToolBar: View {
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .fixedSize()
-                colour
+                InkButton(viewer: viewer)
                 Button("Add to Every Page", systemImage: "rectangle.portrait.on.rectangle.portrait") { viewer.addToEveryPage() }
                     .help("Add to Every Page")
                     .disabled(!viewer.canAddToEveryPage)
@@ -826,21 +821,10 @@ struct ToolBar: View {
                 .menuStyle(.button)
                 .buttonStyle(Tile(picked: picked))
             }
-            colour.frame(width: 44, height: 44)
+            InkButton(viewer: viewer)
         }
     }
     #endif
-
-    private var colour: some View {
-        ColorPicker("Colour", selection: Binding(get: { viewer.color.cgColor }, set: {
-            #if os(macOS)
-            viewer.color = NSColor(cgColor: $0) ?? .black
-            #else
-            viewer.color = NSColor(cgColor: $0)
-            #endif
-        }))
-        .labelsHidden()
-    }
 }
 
 #if os(iOS)

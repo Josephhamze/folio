@@ -254,6 +254,63 @@ final class TouchTests: XCTestCase {
         XCTAssertEqual(square.bounds.maxY, 390, accuracy: 0.5)
     }
 
+    /// A new colour shows on a shape, and on words in a saved file, as the colour that was chosen.
+    func testColourGoesToTheMarkAsChosen() throws {
+        let first = FolioDocument(pdf: makePDF([["Hi"]])), words = textBox(at: CGPoint(x: 100, y: 300), on: first.pages[0])
+        (words.contents, words.bounds) = ("Hello", fit(words.bounds, around: "Hello", in: words.font!))
+        first.add(words, to: first.pages[0], name: "Add Text")
+        first.add(shape(.rect, from: CGPoint(x: 100, y: 100), to: CGPoint(x: 200, y: 200), color: Ink.black, width: 12), to: first.pages[0], name: "Add Shape")
+        let (viewer, undo) = host(PDFDocument(data: try first.snapshot(contentType: .pdf))!), page = viewer.doc.pages[0]
+        viewer.markingUp = true
+        for (type, spot) in [("FreeText", CGPoint(x: 0, y: 0)), ("Square", CGPoint(x: 6, y: 50))] {
+            let mark = try XCTUnwrap(page.annotations.first { $0.type == type })
+            viewer.canvas.selected = mark
+            act(undo) { viewer.ink.color = Ink.colors[6].color }
+            for (a, b) in zip(viewer.ink.color.shares, Ink.colors[6].color.shares) { XCTAssertEqual(a, b, accuracy: 0.01) }
+            // The most ink in the mark's box: on the shape's edge, or somewhere in the words.
+            let box = type == "Square" ? CGRect(x: mark.bounds.minX + spot.x - 2, y: mark.bounds.minY + spot.y, width: 4, height: 4) : mark.bounds
+            let drawn = UIGraphicsImageRenderer(bounds: CGRect(origin: .zero, size: box.size), format: .preferred()).image { context in
+                UIColor.white.setFill()
+                context.fill(CGRect(origin: .zero, size: box.size))
+                context.cgContext.translateBy(x: -box.minX, y: box.maxY)
+                context.cgContext.scaleBy(x: 1, y: -1)
+                page.draw(with: .mediaBox, to: context.cgContext)
+            }.cgImage!
+            var pixels = [UInt8](repeating: 0, count: drawn.width * drawn.height * 4)
+            CGContext(data: &pixels, width: drawn.width, height: drawn.height, bitsPerComponent: 8, bytesPerRow: drawn.width * 4,
+                      space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+                .draw(drawn, in: CGRect(x: 0, y: 0, width: drawn.width, height: drawn.height))
+            let inkiest = stride(from: 0, to: pixels.count, by: 4).min { pixels[$0] < pixels[$1] }!
+            for (a, b) in zip(pixels[inkiest..<inkiest + 3], [0, 0.48 * 255, 255]) { XCTAssertEqual(Double(a), b, accuracy: 6, type) }
+        }
+    }
+
+    /// A file keeps the font and thickness of marks put on it, and highlights, notes and their words, saved time and again.
+    /// PDFKit's quick way to save, from version 27, loses the first two.
+    func testMarksAreSavedWithAllThereIsToThem() throws {
+        var doc = FolioDocument(pdf: makePDF([["Highlight me"], ["Two"]])), page = doc.pages[0]
+        let reopen = { doc = FolioDocument(pdf: PDFDocument(data: try doc.snapshot(contentType: .pdf))!); page = doc.pages[0] }
+        let mark = { (type: String) in try XCTUnwrap(page.annotations.first { $0.type == type }) }
+        // The quick way first, then the whole file, then a change to what came with it.
+        doc.add(markups(page.selection(for: page.bounds(for: .mediaBox))!, type: .highlight, color: Ink.yellow)[0].annotation, to: page, name: "Highlight")
+        try reopen()
+        XCTAssertEqual(try mark("Highlight").quadrilateralPoints?.count, 4)
+        let words = textBox(at: CGPoint(x: 100, y: 300), on: page)
+        (words.contents, words.fontColor, words.bounds) = ("Hello", Ink.red, fit(words.bounds, around: "Hello", in: words.font!))
+        doc.add(words, to: page, name: "Add Text")
+        doc.add(shape(.arrow, from: CGPoint(x: 100, y: 100), to: CGPoint(x: 300, y: 200), color: Ink.red, width: 7), to: page, name: "Add Shape")
+        try reopen()
+        doc.set(\.bounds, of: try mark("FreeText"), to: words.bounds.offsetBy(dx: 50, dy: 0), name: "Move")
+        try reopen()
+        XCTAssertEqual(page.annotations.compactMap(\.type).filter { $0 != "Popup" }, ["Highlight", "FreeText", "Line"])
+        XCTAssertEqual(try mark("FreeText").font?.fontName, "Georgia")
+        XCTAssertEqual(try mark("FreeText").font?.pointSize, words.font?.pointSize)
+        for (a, b) in zip(try XCTUnwrap(try mark("FreeText").fontColor).shares, Ink.red.shares) { XCTAssertEqual(a, b, accuracy: 0.01) }
+        XCTAssertEqual(try mark("FreeText").look.width, 0)
+        XCTAssertEqual(try mark("Line").look.width, 7)
+        XCTAssertEqual(doc.pdf.pageCount, 2)
+    }
+
     /// A tool ends Find, and one Done ends Markup with Organize Pages started over it.
     func testToolEndsFindAndDoneEndsEveryMode() {
         let (viewer, _) = host(makePDF([["Hi"]]))

@@ -39,6 +39,11 @@ func outlinedPDF() -> Data {
         "<< /Title (First) /Parent 5 0 R /Prev 6 0 R /A << /S /GoTo /D [3 0 R /XYZ 0 792 0] >> >>",
         "<< /Type /Annot /Subtype /Link /Rect [72 72 172 92] /Border [0 0 0] /Dest [4 0 R /XYZ 0 792 0] >>",
     ]
+    return written(objects, trailer: "/Info 7 0 R")
+}
+
+/// A PDF of these objects, the first its catalog, as they stand.
+func written(_ objects: [String], trailer: String = "") -> Data {
     var pdf = "%PDF-1.4\n", offsets: [Int] = []
     for (i, object) in objects.enumerated() {
         offsets.append(pdf.utf8.count)
@@ -46,7 +51,7 @@ func outlinedPDF() -> Data {
     }
     let xref = pdf.utf8.count
     pdf += "xref\n0 \(objects.count + 1)\n0000000000 65535 f \n" + offsets.map { String(format: "%010d 00000 n \n", $0) }.joined()
-    pdf += "trailer\n<< /Size \(objects.count + 1) /Root 1 0 R /Info 7 0 R >>\nstartxref\n\(xref)\n%%EOF\n"
+    pdf += "trailer\n<< /Size \(objects.count + 1) /Root 1 0 R \(trailer) >>\nstartxref\n\(xref)\n%%EOF\n"
     return Data(pdf.utf8)
 }
 
@@ -95,6 +100,27 @@ func act(_ undo: UndoManager, _ change: () -> Void) {
 }
 
 final class DocumentTests: XCTestCase {
+    /// Marks Folio 1.0 saved on version 27, with their font as a name and their thickness gone, get them back. Another app's
+    /// line of the default thickness keeps it.
+    func testMarksMissingTheirFontAndThicknessGetThemBack() throws {
+        let pdf = try XCTUnwrap(PDFDocument(data: written([
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [4 0 R 5 0 R 6 0 R] >>",
+            "<< /Type /Annot /Subtype /FreeText /Rect [100 600 300 640] /Contents (Added) /DA /Georgia#2024#20Tf#201.000#200.230#200.190#20rg /F 4 >>",
+            "<< /Type /Annot /Subtype /Line /Rect [90 490 310 510] /L [100 500 300 500] /C [1 0 0] /BS << >> /F 4 >>",
+            "<< /Type /Annot /Subtype /Square /Rect [100 300 200 400] /C [1 0 0] /F 4 >>",
+        ])))
+        let marks = try XCTUnwrap(FolioDocument(pdf: pdf).pages.first).annotations
+        XCTAssertEqual(marks.map(\.type), ["FreeText", "Line", "Square"])
+        XCTAssertEqual(marks[0].font?.fontName, "Georgia")
+        XCTAssertEqual(marks[0].font?.pointSize, 24)
+        // Red, not the black it's read as, though the Mac takes the file's numbers in another space than iOS.
+        let red = try XCTUnwrap(marks[0].fontColor).shares
+        XCTAssertTrue(red[0] > 0.9 && red[1] < 0.4 && red[2] < 0.4, "\(red)")
+        XCTAssertEqual(marks.map(\.look.width), [0, 2, 1])
+    }
+
     func testBlankDocumentIsOnePaperSizedPage() {
         let doc = FolioDocument()
         XCTAssertEqual(doc.pdf.pageCount, 1)

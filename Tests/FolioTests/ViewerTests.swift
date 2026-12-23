@@ -221,6 +221,82 @@ final class ViewerTests: XCTestCase {
         XCTAssertEqual(viewer.doc.revision, revision)
     }
 
+    /// Each tool draws in a colour and thickness of its own, which every window shares.
+    func testEachToolKeepsItsColourAndThickness() throws {
+        let saved = [Tool.pen, .rect].map { ($0, Inks.shared[$0]) }
+        defer { saved.forEach { Inks.shared[$0] = $1 } }
+        let viewer = Viewer(doc: FolioDocument(pdf: makePDF([["Hi"]]))), page = viewer.doc.pages[0], green = Ink.colors[5].color
+        viewer.canvas.document = viewer.doc.pdf
+        viewer.tool = .rect
+        viewer.ink.width = 1
+        viewer.tool = .pen
+        viewer.ink.color = green
+        viewer.ink.width = 7
+        XCTAssertTrue(viewer.canvas.begin(at: CGPoint(x: 100, y: 100), on: page))
+        XCTAssertTrue(viewer.canvas.extend(to: CGPoint(x: 150, y: 130)))
+        viewer.canvas.end(at: CGPoint(x: 150, y: 130))
+        let stroke = try XCTUnwrap(page.annotations.first)
+        XCTAssertEqual(stroke.look.width, 7)
+        for (a, b) in zip(stroke.color.shares, green.shares) { XCTAssertEqual(a, b, accuracy: 0.001) }
+        viewer.tool = .rect
+        XCTAssertEqual(viewer.ink.width, 1)
+        let other = Viewer(doc: FolioDocument(pdf: makePDF([["Hi"]])))
+        other.tool = .pen
+        XCTAssertEqual(other.ink.width, 7)
+        XCTAssertEqual(other.ink.color.shares, green.shares)
+    }
+
+    /// With a mark selected, its colour and thickness show, and change alone. A picture has neither to change.
+    func testColourAndThicknessGoToTheSelectedMark() throws {
+        let pen = Inks.shared[.pen].width
+        let viewer = Viewer(doc: FolioDocument(pdf: makePDF([["Hi"]]))), page = viewer.doc.pages[0], undo = manualUndo(viewer.doc)
+        viewer.canvas.document = viewer.doc.pdf
+        XCTAssertFalse(viewer.hasColor)
+        let stroke = ink([[CGPoint(x: 100, y: 100), CGPoint(x: 150, y: 130)]], color: Ink.red, width: 4)
+        page.addAnnotation(stroke)
+        viewer.canvas.selected = stroke
+        XCTAssertTrue(viewer.hasColor && viewer.hasWidth)
+        XCTAssertEqual(viewer.ink.width, 4)
+        act(undo) { viewer.ink.color = Ink.blue }
+        XCTAssertEqual(undo.undoActionName, "Change Colour")
+        act(undo) { viewer.ink.width = 12 }
+        XCTAssertEqual(undo.undoActionName, "Change Thickness")
+        XCTAssertEqual(stroke.look.width, 12)
+        XCTAssertEqual(stroke.look.strokes[0].boundingBox, CGRect(x: 100, y: 100, width: 50, height: 30))
+        XCTAssertEqual(Inks.shared[.pen].width, pen)
+        undo.undo()
+        undo.undo()
+        XCTAssertEqual(stroke.look.width, 4)
+        for (a, b) in zip(stroke.color.shares, Ink.red.shares) { XCTAssertEqual(a, b, accuracy: 0.001) }
+        let stamp = Signature.image(try XCTUnwrap(Signature.lifted(from: stampPhoto()))).annotation(in: CGRect(x: 100, y: 300, width: 100, height: 100))
+        page.addAnnotation(stamp)
+        viewer.canvas.selected = stamp
+        XCTAssertFalse(viewer.hasColor || viewer.hasWidth)
+    }
+
+    /// A colour chosen while typing goes to the words, before the first as well, and the typing goes on.
+    func testColourChosenWhileTypingGoesToTheWords() throws {
+        let viewer = Viewer(doc: FolioDocument(pdf: makePDF([["Name:"]]))), page = viewer.doc.pages[0], undo = manualUndo(viewer.doc)
+        viewer.canvas.document = viewer.doc.pdf
+        viewer.canvas.edit(textBox(at: CGPoint(x: 300, y: 725), on: page), on: page, adding: "Add Text")
+        XCTAssertTrue(viewer.hasColor)
+        XCTAssertFalse(viewer.hasWidth)
+        viewer.ink.color = Ink.red
+        XCTAssertFalse(undo.canUndo)
+        viewer.canvas.editor!.field.stringValue = "Jo"
+        act(undo) { viewer.canvas.finishEditing() }
+        let box = try XCTUnwrap(page.annotations.first)
+        XCTAssertEqual(box.contents, "Jo")
+        XCTAssertNil(viewer.typing)
+        for (a, b) in zip(try XCTUnwrap(box.fontColor).shares, Ink.red.shares) { XCTAssertEqual(a, b, accuracy: 0.001) }
+        // Words already on the page change colour at once, as a step of its own.
+        viewer.canvas.edit(box, on: page)
+        act(undo) { viewer.ink.color = Ink.blue }
+        XCTAssertEqual(undo.undoActionName, "Change Colour")
+        XCTAssertTrue(viewer.typing === box)
+        XCTAssertEqual(viewer.canvas.editor!.field.textColor?.shares, Ink.blue.shares)
+    }
+
     func testMouseDrivesTheTools() {
         let saved = Signature[.sign]
         defer { Signature[.sign] = saved }

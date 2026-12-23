@@ -24,12 +24,15 @@
 "Arrow" = "Flèche";
 "Author" = "Auteur";
 "Auto" = "Auto";
+"Black" = "Noir";
 "Black & White" = "Noir et blanc";
+"Blue" = "Bleu";
 "Bookmarks" = "Signets";
 "Cancel" = "Annuler";
 "Change Colour" = "Changer la couleur";
 "Change Font" = "Changer la police";
 "Change Properties" = "Modifier les propriétés";
+"Change Thickness" = "Changer l’épaisseur";
 "Choose Folder…" = "Choisir le dossier…";
 "Clear" = "Effacer";
 "Colour" = "Couleur";
@@ -64,6 +67,8 @@
 "Folio saves your changes as you make them" = "Folio enregistre vos modifications au fur et à mesure";
 "Found no pages to insert: a PDF with a password or restrictions gives none" = "Aucune page à insérer : un PDF protégé par un mot de passe ou des restrictions n’en donne aucune";
 "Found no text to recognize" = "Aucun texte à reconnaître";
+"Green" = "Vert";
+"Grey" = "Gris";
 "Greyscale" = "Niveaux de gris";
 "Highlight" = "Surligner";
 "Hold still" = "Ne bougez plus";
@@ -102,7 +107,9 @@
 "Open Files" = "Ouvrir Fichiers";
 "Open Settings" = "Ouvrir Réglages";
 "Open…" = "Ouvrir…";
+"Orange" = "Orange";
 "Organize Pages" = "Organiser les pages";
+"Other Colour…" = "Autre couleur…";
 "Oval" = "Ovale";
 "Page" = "Page";
 "Page %lld" = "Page %lld";
@@ -116,11 +123,13 @@
 "Permissions password" = "Mot de passe des autorisations";
 "Photo" = "Photo";
 "Photos…" = "Photos…";
+"Pink" = "Rose";
 "Point the camera at a page" = "Visez une page avec l’appareil photo";
 "Previous" = "Précédent";
 "Print…" = "Imprimer…";
 "Properties" = "Propriétés";
 "Properties…" = "Propriétés…";
+"Purple" = "Violet";
 "Read Mode" = "Mode lecture";
 "Recent" = "Récents";
 "Recognize Text" = "Reconnaître le texte";
@@ -129,6 +138,7 @@
 "Recognizing text…" = "Reconnaissance du texte…";
 "Recognizing text… %lld of %lld" = "Reconnaissance du texte… %lld sur %lld";
 "Rectangle" = "Rectangle";
+"Red" = "Rouge";
 "Redact" = "Caviarder";
 "Redacted %lld pages" = "%lld pages caviardées";
 "Redacted 1 page" = "1 page caviardée";
@@ -136,6 +146,7 @@
 "Reduce File Size" = "Réduire la taille du fichier";
 "Reducing file size…" = "Réduction de la taille du fichier…";
 "Remove Password" = "Supprimer le mot de passe";
+"Resize" = "Redimensionner";
 "Restrict printing, copying and changes" = "Restreindre l’impression, la copie et les modifications";
 "Rotate" = "Faire pivoter";
 "Rotate Left" = "Faire pivoter à gauche";
@@ -173,6 +184,7 @@
 "The password comes off once the file is saved" = "Le mot de passe sera retiré à l’enregistrement du fichier";
 "The password goes on once the file is saved" = "Le mot de passe sera appliqué à l’enregistrement du fichier";
 "There's no ink in that picture. Try one of it on white paper." = "Cette image ne contient pas d’encre. Essayez-en une sur papier blanc.";
+"Thickness %lld" = "Épaisseur %lld";
 "This document is protected." = "Ce document est protégé.";
 "This replaces the file's own password and restrictions." = "Ceci remplace le mot de passe et les restrictions propres au fichier.";
 "Thumbnails" = "Vignettes";
@@ -190,6 +202,7 @@
 "Use only English letters, digits and symbols." = "Utilisez seulement des lettres sans accents, des chiffres et des symboles.";
 "Whole Photo" = "Toute la photo";
 "Wrong password" = "Mot de passe incorrect";
+"Yellow" = "Jaune";
 "Your initials" = "Vos initiales";
 "Your name" = "Votre nom";
 "Zoom In" = "Zoom avant";

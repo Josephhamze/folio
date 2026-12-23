@@ -205,6 +205,9 @@ extension PDFAnnotation {
     /// What the Select tool picks: any annotation but a form field, a link or a note's popup.
     var isMark: Bool { !["Widget", "Link", "Popup"].contains(type ?? "") }
 
+    /// Whether PDFKit's quick way to save keeps all there is to it: see `FolioDocument.saveWhole`.
+    var savesQuickly: Bool { ["Text", "Highlight", "Underline", "StrikeOut", "Stamp"].contains(type ?? "") }
+
     var isComment: Bool {
         !isRedaction && ["Text", "FreeText", "Highlight", "Underline", "StrikeOut", "Square", "Circle", "Line", "Ink"].contains(type ?? "")
     }
@@ -369,8 +372,8 @@ enum Signature: Codable, Equatable {
         return path.copy(using: &fit)!
     }
 
-    /// The signature fitted into `rect`, keeping its shape.
-    func annotation(in rect: CGRect, type: PDFAnnotationSubtype = .stamp) -> PDFAnnotation {
+    /// The signature fitted into `rect`, keeping its shape, in this colour unless it's a picture.
+    func annotation(in rect: CGRect, type: PDFAnnotationSubtype = .stamp, color: NSColor = .black) -> PDFAnnotation {
         if case .image(let png) = self, let picture = Self.picture(png) {
             let scale = min(rect.width / CGFloat(picture.width), rect.height / CGFloat(picture.height))
             let size = CGSize(width: CGFloat(picture.width) * scale, height: CGFloat(picture.height) * scale)
@@ -383,7 +386,7 @@ enum Signature: Codable, Equatable {
         let a = SignatureAnnotation(bounds: path.boundingBoxOfPath, forType: type, withProperties: nil)
         var origin = CGAffineTransform(translationX: -a.bounds.minX, y: -a.bounds.minY)
         a.outline = path.copy(using: &origin)!
-        a.color = .black
+        a.color = color
         return a
     }
 
@@ -538,22 +541,22 @@ extension PDFPage {
 
 extension FolioDocument {
     func add(_ a: PDFAnnotation, to page: PDFPage, name: String) {
-        change(name, do: { page.addAnnotation(a) }, undo: { page.drop(a) })
+        change(name, quick: a.savesQuickly, do: { page.addAnnotation(a) }, undo: { page.drop(a) })
     }
 
     func remove(_ a: PDFAnnotation) {
         guard let page = a.page else { return }
-        change("Delete", do: { page.drop(a) }, undo: { page.addAnnotation(a) })
+        change("Delete", quick: a.savesQuickly, do: { page.drop(a) }, undo: { page.addAnnotation(a) })
     }
 
     func set<V>(_ key: ReferenceWritableKeyPath<PDFAnnotation, V>, of a: PDFAnnotation, to value: V, name: String) {
         let old = a[keyPath: key]
-        change(name, do: { a[keyPath: key] = value }, undo: { a[keyPath: key] = old })
+        change(name, quick: a.savesQuickly, do: { a[keyPath: key] = value }, undo: { a[keyPath: key] = old })
     }
 
     func set(_ look: Look, of a: PDFAnnotation, name: String) {
         let old = a.look
-        change(name, do: { a.look = look }, undo: { a.look = old })
+        change(name, quick: a.savesQuickly, do: { a.look = look }, undo: { a.look = old })
     }
 
     /// Puts the text box in `font`, grown to hold its words in it.
