@@ -4,3 +4,5 @@ build/
 .swiftpm/
 .DS_Store
 Folio.xcodeproj/
+.cloudflare/
+.wrangler/
