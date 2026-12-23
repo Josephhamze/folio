@@ -231,6 +231,10 @@ extension PDFAnnotation {
     /// What the Select tool picks: any annotation but a form field, a link or a note's popup.
     var isMark: Bool { !["Widget", "Link", "Popup"].contains(type ?? "") }
 
+    /// Whether Flatten Marks makes it part of the page. A link still leads somewhere and a note still opens; what a mark waiting
+    /// for redaction covers would be left under it for good; and one a form keeps hidden would show.
+    var flattens: Bool { !["Link", "Text", "Popup"].contains(type ?? "") && !isRedaction && shouldDisplay }
+
     /// Whether PDFKit's quick way to save keeps all there is to it: see `FolioDocument.saveWhole`.
     var savesQuickly: Bool { ["Text", "Highlight", "Underline", "StrikeOut", "Stamp"].contains(type ?? "") }
 
@@ -658,4 +662,7 @@ extension FolioDocument {
     }
 
     var hasRedactions: Bool { pages.contains { $0.annotations.contains(where: \.isRedaction) } }
+
+    /// Whether the document has anything for Flatten Marks to flatten.
+    var hasMarks: Bool { pages.contains { $0.annotations.contains(where: \.flattens) } }
 }

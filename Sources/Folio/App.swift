@@ -232,6 +232,7 @@ struct ToolsMenu: View {
         let idle = viewer?.isIdle ?? false
         Button("Recognize Text") { viewer?.recognizeText() }.disabled(!idle)
         Button("Apply Redactions") { viewer?.applyRedactions() }.disabled(!idle || viewer?.doc.hasRedactions != true)
+        Button("Flatten Marks") { viewer?.flatten() }.disabled(!idle || viewer?.doc.hasMarks != true)
         #if os(macOS)
         Button("Reduce File Size") { viewer?.reduceFileSize() }.disabled(!idle)
         #endif

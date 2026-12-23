@@ -386,6 +386,19 @@ final class Viewer {
         }
     }
 
+    /// Makes the marks part of the pages, showing it's at work, then says so, staying on the page.
+    func flatten() {
+        settle()
+        busy = String(localized: "Flattening marks…")
+        let at = pageIndex
+        Task { @MainActor in
+            let done = await doc.flatten()
+            busy = nil
+            go(toPage: at + 1)
+            message = done ? String(localized: "The marks are now part of the pages") : String(localized: "Couldn't flatten the marks")
+        }
+    }
+
     #if os(macOS)
     /// Rewrites the document smaller, staying on its page, and says by how much, or that it can't be.
     func reduceFileSize() {

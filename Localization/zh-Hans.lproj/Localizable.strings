@@ -42,6 +42,7 @@
 "Comments" = "批注";
 "Continuous" = "连续滚动";
 "Couldn't apply the redactions" = "无法应用涂黑";
+"Couldn't flatten the marks" = "无法拼合标记";
 "Couldn't save the files in %@." = "无法将文件存储到“%@”。";
 "Create from Photos" = "从照片创建";
 "Crop" = "裁剪";
@@ -67,6 +68,8 @@
 "Find Next" = "查找下一个";
 "Find Previous" = "查找上一个";
 "Find…" = "查找…";
+"Flatten Marks" = "拼合标记";
+"Flattening marks…" = "正在拼合标记…";
 "Folio can't save to this file. Tools › Save a Copy… keeps your changes" = "Folio 无法存储到此文件。“工具” › “存储副本…”可保留你的更改";
 "Folio saves your changes as you make them" = "Folio 会随时存储你的更改";
 "Forward" = "前进";
@@ -190,6 +193,7 @@
 "Tap where it goes, or drag to size it" = "轻点要放置的位置，或拖移以调整大小";
 "Text Box" = "文本框";
 "The camera is unavailable" = "相机不可用";
+"The marks are now part of the pages" = "标记已成为页面的一部分";
 "The original text stays underneath in the file." = "原来的文本仍保留在文件中，位于下方。";
 "The password comes off once the file is saved" = "文件存储后将移除密码";
 "The password goes on once the file is saved" = "文件存储后将设置密码";

@@ -42,6 +42,7 @@
 "Comments" = "Commentaires";
 "Continuous" = "Défilement continu";
 "Couldn't apply the redactions" = "Impossible d’appliquer les caviardages";
+"Couldn't flatten the marks" = "Impossible d’aplatir les annotations";
 "Couldn't save the files in %@." = "Impossible d’enregistrer les fichiers dans %@.";
 "Create from Photos" = "Créer à partir de photos";
 "Crop" = "Recadrer";
@@ -67,6 +68,8 @@
 "Find Next" = "Rechercher le suivant";
 "Find Previous" = "Rechercher le précédent";
 "Find…" = "Rechercher…";
+"Flatten Marks" = "Aplatir les annotations";
+"Flattening marks…" = "Aplatissement des annotations…";
 "Folio can't save to this file. Tools › Save a Copy… keeps your changes" = "Folio ne peut pas enregistrer dans ce fichier. Outils › Enregistrer une copie… conserve vos modifications";
 "Folio saves your changes as you make them" = "Folio enregistre vos modifications au fur et à mesure";
 "Forward" = "Suivant";
@@ -190,6 +193,7 @@
 "Tap where it goes, or drag to size it" = "Touchez l’endroit voulu, ou faites glisser pour choisir la taille";
 "Text Box" = "Zone de texte";
 "The camera is unavailable" = "L’appareil photo n’est pas disponible";
+"The marks are now part of the pages" = "Les annotations font maintenant partie des pages";
 "The original text stays underneath in the file." = "Le texte d’origine reste dessous, dans le fichier.";
 "The password comes off once the file is saved" = "Le mot de passe sera retiré à l’enregistrement du fichier";
 "The password goes on once the file is saved" = "Le mot de passe sera appliqué à l’enregistrement du fichier";

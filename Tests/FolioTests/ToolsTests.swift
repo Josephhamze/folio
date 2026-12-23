@@ -370,7 +370,74 @@ final class ToolsTests: XCTestCase {
         XCTAssertTrue(PDFDocument(data: try doc.snapshot(contentType: .pdf))!.isEncrypted)
     }
 
-    /// A page sent as a picture is as it shows: cropped, turned and marked, at two pixels a point.
+    /// Flattening makes the marks and filled fields part of their page, which looks as it did, turned and cropped too, in the
+    /// window and the saved file. A link, a note, a bookmark, the words and a page without marks stay as they were, and it undoes.
+    func testFlattenMakesMarksPartOfThePage() async throws {
+        for turn in [0, 90, 180, 270] {
+            let doc = FolioDocument(pdf: makePDF([["Invoice 2026-117"], ["No marks here"]])), (page, plain) = (doc.pages[0], doc.pages[1])
+            page.rotation = turn
+            page.setBounds(CGRect(x: 0, y: 100, width: 612, height: 692), for: .cropBox)
+            mark(page)
+            doc.addBookmark(to: page, label: "Invoice")
+            let undo = manualUndo(doc), before = try XCTUnwrap(shown(page, dpi: 72))
+            XCTAssertTrue(doc.hasMarks)
+            undo.beginUndoGrouping()
+            let done = await doc.flatten()
+            undo.endUndoGrouping()
+            XCTAssertTrue(done)
+            XCTAssertFalse(doc.hasMarks)
+            XCTAssertIdentical(doc.pages[1], plain)
+            try assertFlat(doc.pdf, looks: before)
+            try assertFlat(XCTUnwrap(PDFDocument(data: doc.snapshot(contentType: .pdf))), looks: before)
+            undo.undo()
+            XCTAssertIdentical(doc.pages[0], page)
+            XCTAssertEqual(page.annotations.filter { $0.type != "Popup" }.count, 7)
+        }
+    }
+
+    /// Puts typed words, a signature, a filled field, a shape, a hidden shape, a link and a note on the page.
+    private func mark(_ page: PDFPage) {
+        let words = textBox(at: CGPoint(x: 100, y: 500), on: page), field = PDFAnnotation(bounds: CGRect(x: 100, y: 400, width: 200, height: 24), forType: .widget, withProperties: nil)
+        words.look = words.look.holding("Paid in full")
+        (field.widgetFieldType, field.fieldName, field.widgetStringValue) = (.text, "Name", "Filled in")
+        let link = PDFAnnotation(bounds: CGRect(x: 72, y: 700, width: 90, height: 20), forType: .link, withProperties: nil)
+        link.url = URL(string: "https://example.com")
+        let note = PDFAnnotation(bounds: CGRect(x: 500, y: 600, width: 24, height: 24), forType: .text, withProperties: nil)
+        note.contents = "Ask about this"
+        let sign = Signature.typed("Sam Reed").annotation(in: CGRect(x: 300, y: 300, width: 160, height: 50), turned: page.rotation)
+        let hidden = shape(.oval, from: CGPoint(x: 300, y: 200), to: CGPoint(x: 400, y: 260), color: .red)
+        hidden.shouldDisplay = false
+        for a in [words, sign, field, link, note, hidden, shape(.rect, from: CGPoint(x: 100, y: 200), to: CGPoint(x: 200, y: 260), color: .red)] { page.addAnnotation(a) }
+    }
+
+    /// The first page looks as in the picture, with nothing on it but its link, its note and what was hidden, and its bookmark
+    /// goes to it.
+    private func assertFlat(_ pdf: PDFDocument, looks before: CGImage, line: UInt = #line) throws {
+        let page = try XCTUnwrap(pdf.page(at: 0))
+        XCTAssertEqual(page.annotations.compactMap(\.type).filter { $0 != "Popup" }.sorted(), ["Circle", "Link", "Text"], line: line)
+        XCTAssertEqual(page.annotations.first { $0.type == "Link" }?.url, URL(string: "https://example.com"), line: line)
+        XCTAssertEqual(page.annotations.first { $0.type == "Text" }?.contents, "Ask about this", line: line)
+        XCTAssertTrue(page.string?.contains("Invoice 2026-117") == true, line: line)
+        XCTAssertEqual(pdf.outlineRoot?.child(at: 0)?.destination?.page.map(pdf.index(for:)), 0, line: line)
+        let after = try XCTUnwrap(shown(page, dpi: 72))
+        XCTAssertLessThan(difference(before, after), 200, "\(page.rotation)°", line: line)
+    }
+
+    /// Flattening leaves the file's password, and a mark waiting for redaction, which still takes out the words under it.
+    func testFlattenKeepsThePasswordAndRedactionMarks() async throws {
+        let data = makePDF([["Secret 4471"]]).dataRepresentation(options: [PDFDocumentWriteOption.userPasswordOption: "pw", .ownerPasswordOption: "pw"])!
+        let doc = FolioDocument(pdf: PDFDocument(data: data)!)
+        XCTAssertTrue(doc.unlock("pw"))
+        for tool in [Tool.redact, .oval] { doc.pages[0].addAnnotation(shape(tool, from: CGPoint(x: 100, y: 100), to: CGPoint(x: 200, y: 150), color: .red)) }
+        let done = await doc.flatten()
+        XCTAssertTrue(done)
+        XCTAssertEqual(doc.pages[0].annotations.map(\.isRedaction), [true])
+        let saved = PDFDocument(data: try doc.snapshot(contentType: .pdf))!
+        XCTAssertTrue(saved.isLocked)
+        XCTAssertTrue(saved.unlock(withPassword: "pw"))
+        XCTAssertTrue(saved.page(at: 0)?.string?.contains("Secret 4471") == true)
+    }
+
     /// Applying redactions leaves no trace of the words under the marks, in the window or the saved file, and blacks them
     /// out. It keeps the rest, drops marks that overlap a redaction, keeps the page's turn, and undoes.
     func testApplyRedactionsTakesOutWhatsUnderTheMarks() async throws {
@@ -438,6 +505,7 @@ final class ToolsTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(doc.pdf.dataRepresentation()).count, 10_000_000)
     }
 
+    /// A page sent as a picture is as it shows: cropped, turned and marked, at two pixels a point.
     func testPictureOfAPageIsAsItShows() throws {
         let page = try XCTUnwrap(makePDF([["Top line"]]).page(at: 0))
         page.setBounds(CGRect(x: 0, y: 392, width: 612, height: 400), for: .cropBox)
@@ -467,6 +535,13 @@ final class ToolsTests: XCTestCase {
         let pdf = PDFDocument()
         pdf.insert(FolioDocument.pages(from: [URL(fileURLWithPath: "/System/Library/Wallpapers/.default/DefaultAerial.jpg")])[0], at: 0)
         return pdf
+    }
+
+    /// How many pixels differ by more than a quarter in any colour.
+    private func difference(_ a: CGImage, _ b: CGImage) -> Int {
+        let bytes = [a, b].map { Array(UnsafeBufferPointer(start: CFDataGetBytePtr($0.dataProvider!.data!), count: $0.bytesPerRow * $0.height)) }
+        guard a.width == b.width, a.height == b.height, bytes[0].count == bytes[1].count else { return .max }
+        return stride(from: 0, to: bytes[0].count, by: 4).count { at in (0..<3).contains { abs(Int(bytes[0][at + $0]) - Int(bytes[1][at + $0])) > 64 } }
     }
 
     /// How many of the picture's pixels are dark.

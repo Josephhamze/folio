@@ -364,6 +364,26 @@ final class TouchTests: XCTestCase {
         XCTAssertEqual(doc.pdf.pageCount, 2)
     }
 
+    /// Flattened marks, those a file came with and new ones, are part of their page, in the window and once saved.
+    func testFlattenedMarksArePartOfThePage() async throws {
+        let first = FolioDocument(pdf: makePDF([["One"], ["Two"]])), box = shape(.rect, from: CGPoint(x: 100, y: 100), to: CGPoint(x: 200, y: 160), color: .black)
+        box.interiorColor = .black
+        first.add(box, to: first.pages[1], name: "Add Shape")
+        let doc = FolioDocument(pdf: PDFDocument(data: try first.snapshot(contentType: .pdf))!), page = doc.pages[0], words = textBox(at: CGPoint(x: 100, y: 300), on: page)
+        words.look = words.look.holding("Paid")
+        doc.add(words, to: page, name: "Add Text")
+        let done = await doc.flatten()
+        XCTAssertTrue(done)
+        for pdf in [doc.pdf, PDFDocument(data: try doc.snapshot(contentType: .pdf))!] {
+            let pages = (0..<2).compactMap(pdf.page)
+            XCTAssertEqual(pages.map(\.annotations.count), [0, 0])
+            XCTAssertEqual(pages.map { $0.string?.trimmingCharacters(in: .whitespacesAndNewlines).prefix(3) }, ["One", "Two"])
+            let typed = CGRect(x: 100, y: 792 - words.bounds.maxY, width: words.bounds.width, height: words.bounds.height)
+            XCTAssertGreaterThan(darkShare(of: try XCTUnwrap(shown(pages[0], dpi: 72)), in: typed), 0.05)
+            XCTAssertGreaterThan(darkShare(of: try XCTUnwrap(shown(pages[1], dpi: 72)), in: CGRect(x: 100, y: 792 - 160, width: 100, height: 60).insetBy(dx: 2, dy: 2)), 0.99)
+        }
+    }
+
     /// Find lists its matches in the panes, and one chosen shows on its page, with iPhone's panes out of the way.
     func testChoosingAMatchGoesToIt() {
         let (viewer, _) = host(makePDF([["One maize"], ["Two"], ["More maize here"]]))

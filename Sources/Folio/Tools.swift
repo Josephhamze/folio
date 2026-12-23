@@ -113,6 +113,11 @@ func asJPEG(_ image: CGImage) -> CGImage? {
     return CGImage(jpegDataProviderSource: provider, decode: nil, shouldInterpolate: true, intent: .defaultIntent)
 }
 
+/// The document in this data, unlocked with its password if it has one.
+private func opened(_ data: Data, _ password: String?) -> PDFDocument? {
+    PDFDocument(data: data).flatMap { !$0.isLocked || password.map($0.unlock(withPassword:)) == true ? $0 : nil }
+}
+
 extension FolioDocument {
     /// Reads the words on each page that has no text, such as a scan, and puts them under the page as invisible text, as one
     /// change. `progress` hears as each page begins: how many are done, of how many. It returns how many pages it read, of
@@ -157,6 +162,30 @@ extension FolioDocument {
         return new.count
     }
 
+    /// Makes the marks, and the form fields as filled, part of the pages they're on, as one change, so none can be moved or
+    /// taken off. It works on a copy, away from the window, and returns whether it did: it changes nothing when the copy
+    /// can't be made, or the document changed meanwhile.
+    @MainActor func flatten() async -> Bool {
+        guard let before = pdf.dataRepresentation() else { return false }
+        let password = password, start = revision
+        let flat = await Task.detached { () -> PDFDocument? in
+            guard let copy = opened(before, password) else { return nil }
+            for page in (0..<copy.pageCount).compactMap(copy.page) {
+                for a in page.annotations where !a.flattens { page.removeAnnotation(a) }
+            }
+            return copy.dataRepresentation(options: [PDFDocumentWriteOption.burnInAnnotationsOption: true]).flatMap { opened($0, password) }
+        }.value
+        let old = pages
+        guard revision == start, let flat, flat.pageCount == old.count else { return false }
+        var new: [PDFPage: PDFPage] = [:]
+        for (page, after) in zip(old, (0..<flat.pageCount).compactMap(flat.page)) where page.annotations.contains(where: \.flattens) {
+            for a in page.annotations where !a.flattens && a.type != "Popup" { after.addAnnotation(a.copy() as! PDFAnnotation) }
+            new[page] = after
+        }
+        setPages(old.map { new[$0] ?? $0 }, name: "Flatten Marks", replacing: new)
+        return true
+    }
+
     #if os(macOS)
     /// Rewrites the document through macOS's Reduce File Size filter, which keeps pictures as JPEG at 144 dpi, and keeps
     /// the result as one change when it's smaller: a file of text and lines can grow. It works on a copy, away from the
@@ -170,16 +199,14 @@ extension FolioDocument {
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID()).pdf")
             defer { try? FileManager.default.removeItem(at: file) }
             let filter: QuartzFilter? = QuartzFilter(url: URL(fileURLWithPath: "/System/Library/Filters/Reduce File Size.qfilter"))
-            guard let filter, let copy = PDFDocument(data: before), !copy.isLocked || password.map({ copy.unlock(withPassword: $0) }) == true,
-                  copy.write(to: file, withOptions: [PDFDocumentWriteOption(rawValue: "QuartzFilter"): filter]) else { return nil }
+            guard let filter, let copy = opened(before, password), copy.write(to: file, withOptions: [PDFDocumentWriteOption(rawValue: "QuartzFilter"): filter]) else { return nil }
             return try? Data(contentsOf: file)
         }.value
         // Never at the cost of the file's password, marks or bookmarks: each page's marks, and the bookmarks, are counted as
         // PDFKit reads them back, from the file as it was and as it is now.
-        let opened = { (data: Data) in PDFDocument(data: data).flatMap { !$0.isLocked || password.map($0.unlock(withPassword:)) == true ? $0 : nil } }
         let held = { (pdf: PDFDocument) in (0..<pdf.pageCount).map { pdf.page(at: $0)?.annotations.count ?? 0 } + [pdf.outlineRoot?.numberOfChildren ?? -1] }
-        guard revision == start, let after, after.count < before.count, let smaller = opened(after), smaller.isEncrypted == encrypted,
-              let original = opened(before), held(smaller) == held(original) else { return nil }
+        guard revision == start, let after, after.count < before.count, let smaller = opened(after, password), smaller.isEncrypted == encrypted,
+              let original = opened(before, password), held(smaller) == held(original) else { return nil }
         let old = pdf
         change("Reduce File Size", do: { self.pdf = smaller }, undo: { self.pdf = old })
         return (before.count, after.count)
