@@ -223,6 +223,37 @@ final class TouchTests: XCTestCase {
         XCTAssertEqual(undo.undoActionName, "Move")
     }
 
+    /// A finger near the selected mark's corner, outside it and even off the page, makes it bigger instead of scrolling.
+    func testFingerOnACornerResizes() {
+        let (viewer, undo) = host(makePDF([["Hi"]]))
+        let canvas = viewer.canvas, page = viewer.doc.pages[0], at = { (point: CGPoint) in canvas.convert(point, from: page) }
+        let square = shape(.rect, from: CGPoint(x: 300, y: 300), to: CGPoint(x: 400, y: 360), color: .red)
+        page.addAnnotation(square)
+        viewer.markingUp = true
+        canvas.selected = square
+        let corner = at(CGPoint(x: 400, y: 360)), finger = CGPoint(x: corner.x + 12, y: corner.y - 12), moved = at(CGPoint(x: 450, y: 420))
+        XCTAssertTrue(canvas.pans(at: finger))
+        act(undo) { drag(canvas, finger, CGPoint(x: finger.x + moved.x - corner.x, y: finger.y + moved.y - corner.y)) }
+        XCTAssertEqual(square.bounds.maxX, 450, accuracy: 0.5)
+        XCTAssertEqual(square.bounds.maxY, 420, accuracy: 0.5)
+        XCTAssertEqual(square.bounds.minX, 300, accuracy: 0.5)
+        XCTAssertEqual(undo.undoActionName, "Resize")
+        // A corner on the page's edge: the finger is off the page.
+        square.bounds = CGRect(x: 512, y: 300, width: 100, height: 60)
+        let edge = at(CGPoint(x: 612, y: 360)), off = CGPoint(x: edge.x + 6, y: edge.y)
+        XCTAssertTrue(canvas.pans(at: off))
+        act(undo) { drag(canvas, off, CGPoint(x: off.x - 60, y: off.y)) }
+        XCTAssertLessThan(square.bounds.maxX, 560)
+        XCTAssertEqual(square.bounds.minX, 512, accuracy: 0.5)
+        // One on a page turned on its side.
+        page.rotation = 90
+        canvas.layoutDocumentView()
+        square.bounds = CGRect(x: 200, y: 300, width: 100, height: 60)
+        act(undo) { drag(canvas, at(CGPoint(x: 300, y: 360)), at(CGPoint(x: 340, y: 390))) }
+        XCTAssertEqual(square.bounds.maxX, 340, accuracy: 0.5)
+        XCTAssertEqual(square.bounds.maxY, 390, accuracy: 0.5)
+    }
+
     /// A tool ends Find, and one Done ends Markup with Organize Pages started over it.
     func testToolEndsFindAndDoneEndsEveryMode() {
         let (viewer, _) = host(makePDF([["Hi"]]))

@@ -295,6 +295,113 @@ final class AnnotationTests: XCTestCase {
         return (0..<height).map { row in (0..<width).map { pixels[row * context.bytesPerRow + $0] } }
     }
 
+    /// A mark read from a file shows a change to its look, on the page and once saved, though PDFKit would go on drawing it as
+    /// the file did, and undo puts it back.
+    func testAMarkReadFromAFileShowsItsNewLook() throws {
+        let first = FolioDocument(pdf: makePDF([[]])), words = textBox(at: CGPoint(x: 100, y: 600), on: first.pages[0])
+        (words.contents, words.fontColor, words.bounds) = ("Hello", .red, fit(words.bounds, around: "Hello", in: words.font!))
+        for mark in [words, shape(.line, from: CGPoint(x: 100, y: 400), to: CGPoint(x: 200, y: 400), color: .red),
+                     ink([[CGPoint(x: 100, y: 200), CGPoint(x: 200, y: 200)]], color: .red, width: 2)] { first.pages[0].addAnnotation(mark) }
+        let doc = FolioDocument(pdf: PDFDocument(data: try first.snapshot(contentType: .pdf))!), undo = manualUndo(doc)
+        let areas = [550, 350, 150].map { CGRect(x: 50, y: $0, width: 300, height: 100) }, marks = doc.pages[0].annotations
+        let before = areas.map { inked(doc.pages[0], in: $0).box }
+        act(undo) {
+            var (text, line, stroke) = (marks[0].look, marks[1].look, marks[2].look)
+            (text.color, line.ends[1], stroke.width) = (.blue, CGPoint(x: 300, y: 440), 12)
+            for (look, mark) in zip([text, line, stroke], marks) { doc.set(look, of: mark, name: "Resize") }
+        }
+        for page in [doc.pages[0], PDFDocument(data: try doc.snapshot(contentType: .pdf))!.page(at: 0)!] {
+            let after = areas.map { inked(page, in: $0) }
+            XCTAssertGreaterThan(after[0].color.blue, after[0].color.red)
+            XCTAssertEqual(after[1].box.maxX, 300, accuracy: 2)
+            XCTAssertEqual(after[1].box.maxY, 440, accuracy: 2)
+            XCTAssertEqual(after[2].box.height, 12, accuracy: 1.5)
+        }
+        undo.undo()
+        for (area, box) in zip(areas, before) {
+            let back = inked(doc.pages[0], in: area).box
+            XCTAssertEqual([back.minX, back.minY, back.width, back.height], [box.minX, box.minY, box.width, box.height])
+        }
+    }
+
+    /// A corner pulled leaves the opposite one where it was. Rectangles stretch, and the rest keep their shape, text in a font
+    /// that grows with it. A line's end goes where it's pulled. Nothing gets too small to see, or turns over.
+    func testPullingAHandle() throws {
+        let box = CGRect(x: 100, y: 100, width: 100, height: 50), up = CGVector(dx: 100, dy: 50)
+        let rect = shape(.rect, from: box.origin, to: CGPoint(x: 200, y: 150), color: .red).look
+        XCTAssertEqual(rect.handles, [CGPoint(x: 100, y: 100), CGPoint(x: 200, y: 100), CGPoint(x: 200, y: 150), CGPoint(x: 100, y: 150)])
+        XCTAssertEqual(rect.pulling(2, by: CGVector(dx: 50, dy: 100)).box, CGRect(x: 100, y: 100, width: 150, height: 150))
+        XCTAssertEqual(rect.pulling(0, by: CGVector(dx: 20, dy: 10)).box, CGRect(x: 120, y: 110, width: 80, height: 40))
+        XCTAssertEqual(rect.pulling(2, by: CGVector(dx: -300, dy: 0)).box, CGRect(x: 100, y: 100, width: 8, height: 50))
+
+        let signature = Signature.typed("Jo").annotation(in: box), old = signature.bounds
+        signature.look = signature.look.pulling(2, by: CGVector(dx: old.width, dy: old.height))
+        XCTAssertEqual(signature.bounds.width, old.width * 2, accuracy: 0.01)
+        XCTAssertEqual(signature.bounds.height, old.height * 2, accuracy: 0.01)
+        XCTAssertEqual(signature.bounds.minX, old.minX, accuracy: 0.01)
+        // It's drawn as big as its box.
+        let page = makePDF([[]]).page(at: 0)!
+        page.addAnnotation(signature)
+        let drawn = inked(page, in: CGRect(x: 0, y: 0, width: 612, height: 792)).box
+        XCTAssertEqual(drawn.width, signature.bounds.width, accuracy: 2)
+        XCTAssertEqual(drawn.height, signature.bounds.height, accuracy: 2)
+
+        let stroke = ink([[CGPoint(x: 102, y: 102), CGPoint(x: 198, y: 148)]], color: .red, width: 2).look.pulling(2, by: up)
+        XCTAssertEqual(stroke.strokes[0].boundingBox.width, 192, accuracy: 0.01)
+        XCTAssertEqual(stroke.width, 2)
+
+        let words = textBox(at: CGPoint(x: 100, y: 600), on: page)
+        (words.contents, words.bounds) = ("Hello", fit(words.bounds, around: "Hello", in: words.font!))
+        let text = words.look, bigger = text.pulling(2, by: CGVector(dx: text.box.width, dy: text.box.height))
+        XCTAssertEqual(try XCTUnwrap(bigger.font).pointSize, 24, accuracy: 0.01)
+        XCTAssertEqual(bigger.box.width, text.box.width * 2, accuracy: 0.01)
+
+        let line = shape(.arrow, from: .zero, to: CGPoint(x: 100, y: 0), color: .red).look
+        XCTAssertEqual(line.pulling(1, by: CGVector(dx: 0, dy: 80)).ends, [.zero, CGPoint(x: 100, y: 80)])
+        // What follows the text, and a note, have none.
+        XCTAssertEqual(PDFAnnotation(bounds: box, forType: .highlight, withProperties: nil).look.handles, [])
+        XCTAssertEqual(PDFAnnotation(bounds: box, forType: .text, withProperties: nil).look.handles, [])
+    }
+
+    /// A thick arrow's head is drawn whole, whichever way it points: PDFKit cuts it at the mark's box.
+    func testThickArrowIsDrawnWhole() {
+        for end in [CGPoint(x: 300, y: 400), CGPoint(x: 200, y: 500), CGPoint(x: 100, y: 300)] {
+            let drawn = [12, 40].map { padding -> CGRect in
+                let page = makePDF([[]]).page(at: 0)!, arrow = shape(.arrow, from: CGPoint(x: 200, y: 400), to: end, color: .red, width: 12)
+                if padding == 40 {   // room for any head
+                    let box = arrow.bounds.insetBy(dx: -40, dy: -40)
+                    (arrow.startPoint.x, arrow.startPoint.y, arrow.endPoint.x, arrow.endPoint.y) =
+                        (arrow.startPoint.x + 40, arrow.startPoint.y + 40, arrow.endPoint.x + 40, arrow.endPoint.y + 40)
+                    arrow.bounds = box
+                }
+                page.addAnnotation(arrow)
+                return inked(page, in: CGRect(x: 0, y: 0, width: 612, height: 792)).box
+            }
+            XCTAssertEqual(drawn[0], drawn[1])
+        }
+    }
+
+    /// The box around what's drawn in `rect` on the page, at two pixels a point, and its mean colour.
+    private func inked(_ page: PDFPage, in rect: CGRect) -> (box: CGRect, color: (red: Int, blue: Int)) {
+        let width = Int(rect.width * 2), height = Int(rect.height * 2)
+        let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        context.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.scaleBy(x: 2, y: 2)
+        context.translateBy(x: -rect.minX, y: -rect.minY)
+        page.draw(with: .mediaBox, to: context)
+        let pixels = context.data!.assumingMemoryBound(to: UInt8.self)
+        var (box, red, blue, count) = (CGRect.null, 0, 0, 0)
+        for y in 0..<height {
+            for x in 0..<width where pixels[(y * width + x) * 4 + 1] < 128 {   // every colour drawn here is dark in green
+                box = box.union(CGRect(x: rect.minX + CGFloat(x) / 2, y: rect.maxY - CGFloat(y + 1) / 2, width: 0.5, height: 0.5))
+                (red, blue, count) = (red + Int(pixels[(y * width + x) * 4]), blue + Int(pixels[(y * width + x) * 4 + 2]), count + 1)
+            }
+        }
+        return (box, (red / max(count, 1), blue / max(count, 1)))
+    }
+
     func testAddRemoveAndRecolourUndo() {
         let doc = FolioDocument(pdf: makePDF([["A"]])), undo = manualUndo(doc), page = doc.pages[0]
         let box = shape(.rect, from: .zero, to: CGPoint(x: 50, y: 50), color: .red)
@@ -304,7 +411,12 @@ final class AnnotationTests: XCTestCase {
         XCTAssertTrue(page.annotations.isEmpty)
         undo.redo()
         XCTAssertEqual(page.annotations.count, 1)
-        act(undo) { doc.set(\.color, of: box, to: .blue, name: "Change Colour") }
+        act(undo) {
+            var look = box.look
+            look.color = .blue
+            doc.set(look, of: box, name: "Change Colour")
+        }
+        XCTAssertEqual(box.color, .blue)
         undo.undo()
         XCTAssertEqual(box.color, .red)
         act(undo) { doc.remove(box) }

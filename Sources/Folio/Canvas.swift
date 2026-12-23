@@ -23,7 +23,7 @@ final class Canvas: PDFView {
             #endif
         }
     }
-    // A frame around the selection: PDFKit draws `isHighlighted` only on form fields.
+    // A frame around the selection, with its handles: PDFKit draws `isHighlighted` only on form fields.
     #if os(macOS)
     private let outline: NSView = {
         let view = NSView()
@@ -41,10 +41,30 @@ final class Canvas: PDFView {
         return view
     }()
     #endif
+    #if os(macOS)
+    private let accent = NSColor.controlAccentColor.cgColor
+    /// How wide a handle is, and how near a press takes it: the pointer is finer than a finger.
+    private let handleSize: CGFloat = 9, reach: CGFloat = 10
+    #else
+    private let accent = UIColor.tintColor.cgColor
+    private let handleSize: CGFloat = 13, reach: CGFloat = 22
+    #endif
+    private lazy var handles = (0..<4).map { _ in
+        let handle = CALayer()
+        (handle.backgroundColor, handle.borderColor) = (CGColor(gray: 1, alpha: 1), accent)
+        #if os(macOS)
+        outline.layer?.addSublayer(handle)
+        #else
+        outline.layer.addSublayer(handle)
+        #endif
+        return handle
+    }
     /// Where the drag began, in its page's space.
     private(set) var start: (point: CGPoint, page: PDFPage)?
     /// The selected annotation's bounds when the drag began.
     private var origin: CGRect?
+    /// The selected annotation's handle the drag took hold of, and its look then.
+    private var pulled: (handle: Int, from: Look)?
     /// The pen's points so far, and what the drag would add, shown without undo until the mouse goes up.
     private var stroke: [CGPoint] = []
     private var draft: PDFAnnotation?
@@ -173,6 +193,22 @@ final class Canvas: PDFView {
         }
     }
 
+    /// The page a press at `point`, in view coordinates, is on: the selected mark's when it takes one of its handles, which can
+    /// be past the page's edge.
+    func pressed(at point: CGPoint) -> PDFPage? {
+        viewer.tool == .select && handle(at: point) != nil ? selected?.page : page(for: point, nearest: false)
+    }
+
+    /// The selected mark's handle a press at `point`, in view coordinates, takes: the nearest in reach. From inside the mark
+    /// the reach is a third of its shorter side at most, so a small one can still be dragged by its middle.
+    func handle(at point: CGPoint) -> Int? {
+        guard let selected, let page = selected.page else { return nil }
+        let handles = selected.look.handles.map { convert($0, from: page) }, apart = { (a: CGPoint, b: CGPoint) in hypot(a.x - b.x, a.y - b.y) }
+        let side = zip(handles, handles.dropFirst()).map(apart).min() ?? 0
+        let reach = convert(selected.bounds, from: page).contains(point) ? min(reach, side / 3) : reach
+        return handles.indices.filter { apart(handles[$0], point) <= reach }.min { apart(handles[$0], point) < apart(handles[$1], point) }
+    }
+
     /// What the tool does where a press lands, at `point` in the page's space. False when the press is PDFKit's: on a file
     /// that can't be edited or while the document is busy, with a markup tool, whose drag selects text, and with Select on
     /// no mark.
@@ -188,6 +224,10 @@ final class Canvas: PDFView {
             #else
             let picks = true
             #endif
+            if let selected, let handle = handle(at: convert(point, from: page)) {
+                pulled = (handle, selected.look)
+                return true
+            }
             if let hit, hit.isMark, picks {
                 selected = hit
                 origin = hit.bounds
@@ -235,14 +275,21 @@ final class Canvas: PDFView {
         return true
     }
 
-    /// Carries the press on to `point`, in its page's space: moves the picked mark, or redraws what the drag draws. False when
-    /// the tool drags nothing.
+    /// Carries the press on to `point`, in its page's space: moves the picked mark or pulls its handle, or redraws what the drag
+    /// draws. False when the tool drags nothing.
     func extend(to point: CGPoint) -> Bool {
         guard let (from, page) = start else { return false }
         switch viewer.tool {
         case .select:
-            guard let selected, let origin else { return false }
-            selected.bounds = origin.offsetBy(dx: point.x - from.x, dy: point.y - from.y)
+            guard let selected else { return false }
+            if let pulled {
+                selected.look = pulled.from.pulling(pulled.handle, by: CGVector(dx: point.x - from.x, dy: point.y - from.y))
+                sharpenAnnotations()
+            } else if let origin {
+                selected.bounds = origin.offsetBy(dx: point.x - from.x, dy: point.y - from.y)
+            } else {
+                return false
+            }
             outlineSelection()
         case .rect, .oval, .line, .arrow, .redact, .pen, .sign, .initial, .stamp:
             stroke.append(point)
@@ -261,15 +308,20 @@ final class Canvas: PDFView {
         return true
     }
 
-    /// Ends the press at `point`, in its page's space: a moved mark, a drawn shape or a placed signature becomes one change.
+    /// Ends the press at `point`, in its page's space: a moved or resized mark, a drawn shape or a placed signature becomes one
+    /// change.
     /// A signature placed without a drag gets the usual size, as does one dragged less than 20 points, as a finger's tap
     /// often slips: 180 by 45 points, or 120 a side for a stamp, about the size of a company's rubber stamp. It's then
     /// selected, to move or delete straight away.
     func end(at point: CGPoint) {
-        defer { (start, origin, draft) = (nil, nil, nil) }
+        defer { (start, origin, pulled, draft) = (nil, nil, nil, nil) }
         guard let (from, page) = start else { return }
         switch viewer.tool {
         case .select:
+            if let selected, let pulled, point != from {
+                let new = selected.look
+                return viewer.doc.change("Resize", do: { selected.look = new }, undo: { selected.look = pulled.from })
+            }
             guard let selected, let origin, selected.bounds != origin else { return }
             let moved = selected.bounds
             viewer.doc.change("Move", do: { selected.bounds = moved }, undo: { selected.bounds = origin })
@@ -328,7 +380,7 @@ final class Canvas: PDFView {
         commitFields()
         start = nil
         let tool = viewer.tool, point = convert(event.locationInWindow, from: nil)
-        guard let page = page(for: point, nearest: false), begin(at: convert(point, to: page), on: page) else {
+        guard let page = pressed(at: point), begin(at: convert(point, to: page), on: page) else {
             super.mouseDown(with: event)
             return commitFields()
         }
@@ -348,7 +400,7 @@ final class Canvas: PDFView {
                 markUp(selection)
                 clearSelection()
             }
-        } else if viewer.tool == .select, selected == nil || origin == nil {
+        } else if viewer.tool == .select, selected == nil || origin == nil && pulled == nil {
             super.mouseUp(with: event)
             commitFields()
         }
@@ -412,15 +464,29 @@ final class Canvas: PDFView {
     }
     #endif
 
-    /// Puts the outline around the selected annotation, or takes it away when there is none on a page.
+    /// Puts the outline around the selected annotation, with its handles, or takes it away when there is none on a page.
     @objc func outlineSelection() {
         guard let selected, let page = selected.page, let documentView else { return outline.removeFromSuperview() }
         outline.frame = convert(convert(selected.bounds, from: page), to: documentView).insetBy(dx: -3, dy: -3)
         #if os(iOS)
         // The page view zooms what's in it, so the frame is drawn thinner by the same amount, to stay one width.
-        outline.layer.borderWidth = 1.5 / scaleFactor
+        let zoom = scaleFactor
+        outline.layer.borderWidth = 1.5 / zoom
+        #else
+        let zoom: CGFloat = 1
         #endif
         if outline.superview !== documentView { documentView.addSubview(outline) }
+        let points = selected.look.handles.map { outline.convert(convert(convert($0, from: page), to: documentView), from: documentView) }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (i, handle) in handles.enumerated() {
+            handle.isHidden = i >= points.count
+            guard i < points.count else { continue }
+            let size = handleSize / zoom
+            handle.frame = CGRect(x: points[i].x - size / 2, y: points[i].y - size / 2, width: size, height: size)
+            (handle.cornerRadius, handle.borderWidth) = (size / 2, 1.5 / zoom)
+        }
+        CATransaction.commit()
     }
 
     /// Puts a text field over the text box, at the page's zoom, to edit its words. A box `adding` names isn't on the page yet:

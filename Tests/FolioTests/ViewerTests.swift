@@ -188,6 +188,39 @@ final class ViewerTests: XCTestCase {
         XCTAssertEqual(undo.undoActionName, "Move")
     }
 
+    /// A press on the selected mark's corner, or just outside it, and a drag make it bigger, as one step. By its middle it
+    /// still moves, however small it is.
+    func testPullingACornerResizesAsOneStep() {
+        let viewer = Viewer(doc: FolioDocument(pdf: makePDF([["Hi"]]))), page = viewer.doc.pages[0], undo = manualUndo(viewer.doc)
+        let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 700, height: 900), styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = viewer.canvas
+        viewer.canvas.document = viewer.doc.pdf
+        viewer.canvas.layoutDocumentView()
+        let box = shape(.rect, from: CGPoint(x: 100, y: 100), to: CGPoint(x: 150, y: 130), color: .red), drag = { (from: CGPoint, to: CGPoint) in
+            act(undo) {
+                XCTAssertTrue(viewer.canvas.begin(at: from, on: page))
+                XCTAssertTrue(viewer.canvas.extend(to: to))
+                viewer.canvas.end(at: to)
+            }
+        }
+        page.addAnnotation(box)
+        viewer.canvas.selected = box
+        drag(CGPoint(x: 153, y: 133), CGPoint(x: 203, y: 163))
+        XCTAssertEqual(box.bounds, CGRect(x: 100, y: 100, width: 100, height: 60))
+        XCTAssertEqual(undo.undoActionName, "Resize")
+        undo.undo()
+        XCTAssertEqual(box.bounds, CGRect(x: 100, y: 100, width: 50, height: 30))
+        box.bounds = CGRect(x: 100, y: 100, width: 12, height: 12)
+        drag(CGPoint(x: 106, y: 106), CGPoint(x: 116, y: 116))
+        XCTAssertEqual(box.bounds, CGRect(x: 110, y: 110, width: 12, height: 12))
+        XCTAssertEqual(undo.undoActionName, "Move")
+        // A press on a corner that goes nowhere changes nothing.
+        let revision = viewer.doc.revision
+        XCTAssertTrue(viewer.canvas.begin(at: CGPoint(x: 122, y: 122), on: page))
+        viewer.canvas.end(at: CGPoint(x: 122, y: 122))
+        XCTAssertEqual(viewer.doc.revision, revision)
+    }
+
     func testMouseDrivesTheTools() {
         let saved = Signature[.sign]
         defer { Signature[.sign] = saved }

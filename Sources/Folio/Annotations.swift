@@ -99,12 +99,11 @@ func markups(_ selection: PDFSelection, type: PDFAnnotationSubtype, color: NSCol
 }
 
 /// A rectangle, oval, line or arrow, or a redaction mark, dragged from `start` to `end` in page space.
-func shape(_ tool: Tool, from start: CGPoint, to end: CGPoint, color: NSColor) -> PDFAnnotation {
-    let box = CGRect(x: min(start.x, end.x), y: min(start.y, end.y), width: abs(end.x - start.x), height: abs(end.y - start.y))
+func shape(_ tool: Tool, from start: CGPoint, to end: CGPoint, color: NSColor, width: CGFloat = 2) -> PDFAnnotation {
     let type: PDFAnnotationSubtype = tool == .oval ? .circle : tool == .line || tool == .arrow ? .line : .square
-    let a = PDFAnnotation(bounds: type == .line ? box.insetBy(dx: -10, dy: -10) : box, forType: type, withProperties: nil)
+    let a = PDFAnnotation(bounds: type == .line ? lineBox(start, end, width: width) : extent([[start, end]]), forType: type, withProperties: nil)
     a.border = PDFBorder()
-    a.border?.lineWidth = 2
+    a.border?.lineWidth = tool == .redact ? 2 : width
     a.color = color
     if type == .line {
         a.startPoint = CGPoint(x: start.x - a.bounds.minX, y: start.y - a.bounds.minY)
@@ -119,6 +118,13 @@ func shape(_ tool: Tool, from start: CGPoint, to end: CGPoint, color: NSColor) -
     return a
 }
 
+/// The box of a line, to which PDFKit cuts it: 10 points past its ends, to press, or more for a thick arrow's head, which
+/// reaches twice its thickness to each side.
+private func lineBox(_ start: CGPoint, _ end: CGPoint, width: CGFloat) -> CGRect {
+    let room = max(10, width * 2.5)
+    return extent([[start, end]]).insetBy(dx: -room, dy: -room)
+}
+
 /// Strokes in page space, as one ink annotation. Its paths are relative to its bounds.
 func ink(_ strokes: [[CGPoint]], color: NSColor, width: CGFloat) -> PDFAnnotation {
     let bounds = extent(strokes).insetBy(dx: -width, dy: -width)
@@ -129,9 +135,7 @@ func ink(_ strokes: [[CGPoint]], color: NSColor, width: CGFloat) -> PDFAnnotatio
     for stroke in strokes {
         let line = CGMutablePath()
         line.addLines(between: stroke.map { CGPoint(x: $0.x - bounds.minX, y: $0.y - bounds.minY) })
-        let path = NSBezierPath(cgPath: line)
-        path.lineWidth = width
-        a.add(path)
+        a.add(path(line, width: width))
     }
     return a
 }
@@ -204,6 +208,103 @@ extension PDFAnnotation {
     var isComment: Bool {
         !isRedaction && ["Text", "FreeText", "Highlight", "Underline", "StrikeOut", "Square", "Circle", "Line", "Ink"].contains(type ?? "")
     }
+}
+
+/// What a change to a mark can touch: its box, a line's ends and a drawing's strokes, all in page space, a text box's words and
+/// font, its colour and its thickness.
+struct Look {
+    let type: String
+    var box: CGRect
+    var ends: [CGPoint] = []
+    var strokes: [CGPath] = []
+    var words = ""
+    var font: NSFont?
+    var color: NSColor
+    var width: CGFloat
+
+    /// Where it's taken hold of to resize it: a line's ends, or the corners, one after the next. None for what follows the
+    /// text, or for a note.
+    var handles: [CGPoint] {
+        if type == "Line" { return ends }
+        guard ["Square", "Circle", "Ink", "Stamp", "FreeText"].contains(type), !box.isEmpty else { return [] }
+        return [CGPoint(x: box.minX, y: box.minY), CGPoint(x: box.maxX, y: box.minY), CGPoint(x: box.maxX, y: box.maxY), CGPoint(x: box.minX, y: box.maxY)]
+    }
+
+    /// The look with one of its handles moved by this much. A line's other end stays where it is, and so does the opposite
+    /// corner of anything else. Rectangles and ovals stretch. The rest keep their shape, and text takes a font that grows
+    /// with it. A side stops at 8 points, or as short as it was.
+    func pulling(_ handle: Int, by move: CGVector) -> Look {
+        var new = self
+        if type == "Line" {
+            new.ends[handle] = CGPoint(x: ends[handle].x + move.dx, y: ends[handle].y + move.dy)
+            return new
+        }
+        let corner = handles[handle], fixed = handles[(handle + 2) % 4], across = CGVector(dx: corner.x - fixed.x, dy: corner.y - fixed.y)
+        let least = (x: min(1, 8 / box.width), y: min(1, 8 / box.height))
+        var by = (x: max(1 + move.dx / across.dx, least.x), y: max(1 + move.dy / across.dy, least.y))
+        if type != "Square", type != "Circle" {
+            // As far as the pull goes along the line from corner to corner.
+            let along = 1 + (move.dx * across.dx + move.dy * across.dy) / (across.dx * across.dx + across.dy * across.dy)
+            by = (max(along, least.x, least.y), max(along, least.x, least.y))
+        }
+        var scale = CGAffineTransform(translationX: fixed.x, y: fixed.y).scaledBy(x: by.x, y: by.y).translatedBy(x: -fixed.x, y: -fixed.y)
+        new.box = box.applying(scale)
+        new.strokes = strokes.map { $0.copy(using: &scale)! }
+        if let font {
+            let grown = font.withSize(font.pointSize * by.y)
+            (new.font, new.box) = (grown, fit(new.box, around: words, in: grown))
+        }
+        return new
+    }
+}
+
+extension PDFAnnotation {
+    var look: Look {
+        get {
+            var place = CGAffineTransform(translationX: bounds.minX, y: bounds.minY)
+            let text = type == "FreeText"
+            return Look(type: type ?? "", box: bounds, ends: type == "Line" ? [startPoint, endPoint].map { $0.applying(place) } : [],
+                        strokes: type == "Ink" ? (paths ?? []).map { $0.cgPath.copy(using: &place)! } : [], words: text ? contents ?? "" : "",
+                        font: text ? font ?? .systemFont(ofSize: 12) : nil, color: text ? fontColor ?? .black : color, width: border?.lineWidth ?? 1)
+        }
+        set {
+            let old = look
+            if old.width != newValue.width {
+                let new = PDFBorder()
+                border.map { (new.style, new.dashPattern) = ($0.style, $0.dashPattern) }
+                new.lineWidth = newValue.width
+                border = new
+            }
+            switch type {
+            case "FreeText":
+                if old.words != newValue.words { contents = newValue.words }
+                (font, fontColor, bounds) = (newValue.font, newValue.color, newValue.box)
+            case "Line":
+                color = newValue.color
+                bounds = lineBox(newValue.ends[0], newValue.ends[1], width: newValue.width)
+                startPoint = CGPoint(x: newValue.ends[0].x - bounds.minX, y: newValue.ends[0].y - bounds.minY)
+                endPoint = CGPoint(x: newValue.ends[1].x - bounds.minX, y: newValue.ends[1].y - bounds.minY)
+            case "Ink" where !newValue.strokes.isEmpty:
+                color = newValue.color
+                paths?.forEach(remove)
+                bounds = newValue.strokes.reduce(CGRect.null) { $0.union($1.boundingBoxOfPath) }.insetBy(dx: -newValue.width, dy: -newValue.width)
+                var place = CGAffineTransform(translationX: -bounds.minX, y: -bounds.minY)
+                for stroke in newValue.strokes { add(path(stroke.copy(using: &place)!, width: newValue.width)) }
+            default:
+                (color, bounds) = (newValue.color, newValue.box)
+            }
+            // PDFKit goes on drawing a mark read from a file as the file does, whatever changes, until that look is taken off
+            // it. A stamp has no other, and it fills the box.
+            if type != "Stamp" { removeValue(forAnnotationKey: .appearanceDictionary) }
+        }
+    }
+}
+
+/// The path as PDFKit takes an ink annotation's.
+private func path(_ line: CGPath, width: CGFloat) -> NSBezierPath {
+    let path = NSBezierPath(cgPath: line)
+    path.lineWidth = width
+    return path
 }
 
 /// The user's signature, initials or stamp: strokes drawn on the pad, y up; typed and shown in a script font; or a picture,
@@ -349,9 +450,8 @@ enum Signature: Codable, Equatable {
     }
 }
 
-/// A placed signature: its outline, from the bounds' corner, filled in its colour, or its picture filling the bounds. PDFKit
-/// writes this drawing into the file as the annotation's appearance, so it is the same picture at any size and zoom, here
-/// and in other apps.
+/// A placed signature: its outline, filled in its colour, or its picture, filling the bounds. PDFKit writes this drawing
+/// into the file as the annotation's appearance, so it is the same picture at any size and zoom, here and in other apps.
 final class SignatureAnnotation: PDFAnnotation {
     var outline: CGPath = CGMutablePath()
     var picture: CGImage?
@@ -361,8 +461,10 @@ final class SignatureAnnotation: PDFAnnotation {
         if let picture {
             context.interpolationQuality = .high
             context.draw(picture, in: bounds)
-        } else {
+        } else if case let box = outline.boundingBoxOfPath, !box.isEmpty {
             context.translateBy(x: bounds.minX, y: bounds.minY)
+            context.scaleBy(x: bounds.width / box.width, y: bounds.height / box.height)
+            context.translateBy(x: -box.minX, y: -box.minY)
             context.addPath(outline)
             context.setFillColor(color.cgColor)
             context.fillPath()
@@ -449,10 +551,16 @@ extension FolioDocument {
         change(name, do: { a[keyPath: key] = value }, undo: { a[keyPath: key] = old })
     }
 
+    func set(_ look: Look, of a: PDFAnnotation, name: String) {
+        let old = a.look
+        change(name, do: { a.look = look }, undo: { a.look = old })
+    }
+
     /// Puts the text box in `font`, grown to hold its words in it.
     func setFont(_ font: NSFont, of box: PDFAnnotation) {
-        let old = (font: box.font, bounds: box.bounds), bounds = fit(box.bounds, around: box.contents ?? "", in: font)
-        change("Change Font", do: { box.font = font; box.bounds = bounds }, undo: { box.font = old.font; box.bounds = old.bounds })
+        var look = box.look
+        (look.font, look.box) = (font, fit(look.box, around: look.words, in: font))
+        set(look, of: box, name: "Change Font")
     }
 
     /// Copies of the mark on every other page, at the same place on each, as one change: initials on each page of a

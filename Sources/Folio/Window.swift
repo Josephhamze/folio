@@ -405,11 +405,9 @@ struct DocumentView: View {
             }
             .onChange(of: viewer.color) {
                 guard let a = viewer.canvas.selected else { return }
-                if a.type == "FreeText" {
-                    viewer.doc.set(\.fontColor, of: a, to: viewer.color, name: "Change Colour")
-                } else {
-                    viewer.doc.set(\.color, of: a, to: viewer.color, name: "Change Colour")
-                }
+                var look = a.look
+                look.color = viewer.color
+                viewer.doc.set(look, of: a, name: "Change Colour")
             }
             .sheet(item: $viewer.sheet) { sheet in
                 if case .signature(let tool) = sheet { SignatureSheet(viewer: viewer, tool: tool) }
