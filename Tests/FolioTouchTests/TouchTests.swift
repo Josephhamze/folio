@@ -320,6 +320,23 @@ final class TouchTests: XCTestCase {
         }
     }
 
+    /// Bookmarks are saved: the first in a file, and those added, renamed and deleted among a file's own, which version 27
+    /// would save as they came.
+    func testBookmarksAreSaved() throws {
+        let first = FolioDocument(pdf: makePDF([["1"], ["2"], ["3"]])), kids = { (pdf: PDFDocument) in pdf.outlineRoot?.kids ?? [] }
+        first.addBookmark(to: first.pages[0], label: "Own")
+        first.addBookmark(to: first.pages[1], label: "Gone")
+        let doc = FolioDocument(pdf: PDFDocument(data: try first.snapshot(contentType: .pdf))!)
+        XCTAssertEqual(kids(doc.pdf).map(\.label), ["Own", "Gone"])
+        guard kids(doc.pdf).count == 2 else { return }
+        doc.addBookmark(to: doc.pages[2], label: "New")
+        doc.renameBookmark(kids(doc.pdf)[0], to: "Renamed")
+        doc.deleteBookmark(kids(doc.pdf)[1])
+        let saved = PDFDocument(data: try doc.snapshot(contentType: .pdf))!
+        XCTAssertEqual(kids(saved).map(\.label), ["Renamed", "New"])
+        XCTAssertEqual(kids(saved).map { $0.target?.page.map(saved.index(for:)) }, [0, 2])
+    }
+
     /// A file keeps the font and thickness of marks put on it, and highlights, notes and their words, saved time and again.
     /// PDFKit's quick way to save, from version 27, loses the first two.
     func testMarksAreSavedWithAllThereIsToThem() throws {
@@ -345,6 +362,20 @@ final class TouchTests: XCTestCase {
         XCTAssertEqual(try mark("FreeText").look.width, 0)
         XCTAssertEqual(try mark("Line").look.width, 7)
         XCTAssertEqual(doc.pdf.pageCount, 2)
+    }
+
+    /// Find lists its matches in the panes, and one chosen shows on its page, with iPhone's panes out of the way.
+    func testChoosingAMatchGoesToIt() {
+        let (viewer, _) = host(makePDF([["One maize"], ["Two"], ["More maize here"]]))
+        viewer.query = "maize"
+        viewer.find()
+        while viewer.doc.pdf.isFinding { RunLoop.main.run(until: Date() + 0.01) }
+        XCTAssertEqual(viewer.matches.map { [$0.context.before, $0.context.match, $0.context.after] }, [["One ", "maize", ""], ["More ", "maize", " here"]])
+        viewer.show(.matches)
+        viewer.goToMatch(1)
+        XCTAssertEqual(viewer.matchLabel, "2 of 2")
+        XCTAssertEqual(viewer.canvas.currentSelection?.pages, [viewer.doc.pages[2]])
+        XCTAssertEqual(viewer.showsPanes, UIDevice.current.userInterfaceIdiom == .pad)
     }
 
     /// A tool ends Find, and one Done ends Markup with Organize Pages started over it.

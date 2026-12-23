@@ -4,11 +4,17 @@ import XCTest
 @testable import Folio
 
 final class ViewerTests: XCTestCase {
+    /// Looks for the words, and waits until PDFKit has looked everywhere.
+    private func find(_ words: String, in viewer: Viewer) {
+        viewer.query = words
+        viewer.find()
+        while viewer.doc.pdf.isFinding { RunLoop.main.run(until: .now + 0.01) }
+    }
+
     func testFindStepsWrapsAndClears() {
         let viewer = Viewer(doc: FolioDocument(pdf: makePDF([["apple pie", "apple tart"], ["green apple"]])))
         viewer.canvas.document = viewer.doc.pdf
-        viewer.query = "Apple"
-        viewer.find()
+        find("Apple", in: viewer)
         XCTAssertEqual(viewer.matchLabel, "1 of 3")
         viewer.step(1)
         viewer.step(1)
@@ -16,15 +22,48 @@ final class ViewerTests: XCTestCase {
         XCTAssertEqual(viewer.matchLabel, "1 of 3")
         viewer.step(-1)
         XCTAssertEqual(viewer.matchLabel, "3 of 3")
-        viewer.query = "pear"
-        viewer.find()
+        find("pear", in: viewer)
         XCTAssertEqual(viewer.matchLabel, "No matches")
         XCTAssertNil(viewer.canvas.currentSelection)
         viewer.step(1)
-        viewer.query = ""
-        viewer.find()
+        find("", in: viewer)
         XCTAssertEqual(viewer.matchLabel, "")
         XCTAssertTrue(viewer.canvas.highlightedSelections?.isEmpty ?? true)
+        // Typed on while it looks, only the last words count.
+        viewer.query = "apple"
+        viewer.find()
+        find("tart", in: viewer)
+        XCTAssertEqual(viewer.matchLabel, "1 of 1")
+    }
+
+    /// The matches take the panes' place while there are words to find, and one chosen shows on its page.
+    func testMatchesAreListedWithTheWordsAroundThem() {
+        let doc = FolioDocument(pdf: makePDF([["Maize"], ["The north farm's report counts the sacks of", "maize sold before the rains came."], ["玉米和大米的数量比去年多，请在本周内确认玉米的价格并告诉我们。"]]))
+        let viewer = Viewer(doc: doc)
+        viewer.canvas.document = doc.pdf
+        viewer.pane = .comments
+        find("maize", in: viewer)
+        XCTAssertEqual(viewer.pane, .matches)
+        let lines = viewer.matches.map(\.context)
+        XCTAssertEqual(lines.map(\.match), ["Maize", "maize"])
+        XCTAssertEqual(lines[0].before, "")
+        XCTAssertEqual(lines[1].before, "…report counts the sacks of ")
+        XCTAssertTrue(lines[1].after.hasPrefix(" sold before the rains came."), lines[1].after)
+        viewer.goToMatch(1)
+        XCTAssertEqual(viewer.matchLabel, "2 of 2")
+        XCTAssertEqual(viewer.canvas.currentSelection?.pages, [doc.pages[1]])
+        // A language without spaces between its words.
+        find("玉米的价格", in: viewer)
+        XCTAssertEqual(viewer.matches.first?.context.match, "玉米的价格")
+        XCTAssertTrue(viewer.matches.first?.context.before.hasSuffix("请在本周内确认") == true)
+        find("", in: viewer)
+        XCTAssertEqual(viewer.pane, .comments)
+        // A pane chosen meanwhile stays.
+        find("maize", in: viewer)
+        viewer.pane = .thumbnails
+        find("maize sold", in: viewer)
+        find("", in: viewer)
+        XCTAssertEqual(viewer.pane, .thumbnails)
     }
 
     func testTargetPagesFollowTheMode() {

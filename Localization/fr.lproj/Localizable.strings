@@ -5,6 +5,7 @@
 "1. In Files, touch and hold a PDF.\n2. Choose Get Info.\n3. Next to Always Open With, choose Folio.\n4. Choose Always Open PDF Document Files." = "1. Dans Fichiers, maintenez le doigt sur un PDF.\n2. Choisissez Lire les informations.\n3. À côté de Toujours ouvrir avec, choisissez Folio.\n4. Choisissez de l’appliquer à tous les documents PDF.";
 "A photo or scan of it on white paper" = "Une photo ou un scan sur papier blanc";
 "Actual Size" = "Taille réelle";
+"Add Bookmark" = "Ajouter un signet";
 "Add Date" = "Ajouter la date";
 "Add Note" = "Ajouter une note";
 "Add Shape" = "Ajouter une forme";
@@ -24,6 +25,7 @@
 "Arrow" = "Flèche";
 "Author" = "Auteur";
 "Auto" = "Auto";
+"Back" = "Précédent";
 "Black" = "Noir";
 "Black & White" = "Noir et blanc";
 "Blue" = "Bleu";
@@ -43,8 +45,10 @@
 "Couldn't save the files in %@." = "Impossible d’enregistrer les fichiers dans %@.";
 "Create from Photos" = "Créer à partir de photos";
 "Crop" = "Recadrer";
+"Dark Pages" = "Pages sombres";
 "Date" = "Date";
 "Delete" = "Supprimer";
+"Delete Bookmark" = "Supprimer le signet";
 "Delete Pages" = "Supprimer les pages";
 "Discard Scanned Pages" = "Supprimer les pages numérisées";
 "Done" = "OK";
@@ -65,6 +69,7 @@
 "Find…" = "Rechercher…";
 "Folio can't save to this file. Tools › Save a Copy… keeps your changes" = "Folio ne peut pas enregistrer dans ce fichier. Outils › Enregistrer une copie… conserve vos modifications";
 "Folio saves your changes as you make them" = "Folio enregistre vos modifications au fur et à mesure";
+"Forward" = "Suivant";
 "Found no pages to insert: a PDF with a password or restrictions gives none" = "Aucune page à insérer : un PDF protégé par un mot de passe ou des restrictions n’en donne aucune";
 "Found no text to recognize" = "Aucun texte à reconnaître";
 "Green" = "Vert";
@@ -92,9 +97,11 @@
 "Manual" = "Manuel";
 "Mark for Redaction" = "Marquer pour caviardage";
 "Markup" = "Annoter";
+"Matches" = "Résultats";
 "More Tools" = "Autres outils";
 "Move" = "Déplacer";
 "Move Pages" = "Déplacer les pages";
+"Name" = "Nom";
 "Next" = "Suivant";
 "No Bookmarks" = "Aucun signet";
 "No Comments" = "Aucun commentaire";
@@ -146,6 +153,9 @@
 "Reduce File Size" = "Réduire la taille du fichier";
 "Reducing file size…" = "Réduction de la taille du fichier…";
 "Remove Password" = "Supprimer le mot de passe";
+"Rename" = "Renommer";
+"Rename Bookmark" = "Renommer le signet";
+"Rename…" = "Renommer…";
 "Resize" = "Redimensionner";
 "Restrict printing, copying and changes" = "Restreindre l’impression, la copie et les modifications";
 "Rotate" = "Faire pivoter";

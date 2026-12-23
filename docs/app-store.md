@@ -82,7 +82,7 @@ FILL IN FORMS
 • Type into a PDF's form fields.
 
 READ
-• Thumbnails, bookmarks and every comment, in a column beside the page on iPad.
+• Thumbnails, bookmarks and every comment, in a column beside the page on iPad. Add, rename and delete bookmarks.
 • Find counts the matches and steps through them.
 • Each file reopens at the page you left it on. Folio saves your changes as you make them, and Done or Save saves them at once. Save a Copy puts a copy in any folder.
 • Tools › Make Default PDF App shows how to have the PDFs you tap in Files open in Folio.

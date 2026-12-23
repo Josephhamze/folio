@@ -5,6 +5,7 @@
 "1. In Files, touch and hold a PDF.\n2. Choose Get Info.\n3. Next to Always Open With, choose Folio.\n4. Choose Always Open PDF Document Files." = "1. 在“文件”App 中，按住任一 PDF。\n2. 选取“显示简介”。\n3. 在“始终打开方式”中选取 Folio。\n4. 选择应用于所有 PDF 文稿。";
 "A photo or scan of it on white paper" = "白纸上的照片或扫描件";
 "Actual Size" = "实际大小";
+"Add Bookmark" = "添加书签";
 "Add Date" = "添加日期";
 "Add Note" = "添加附注";
 "Add Shape" = "添加形状";
@@ -24,6 +25,7 @@
 "Arrow" = "箭头";
 "Author" = "作者";
 "Auto" = "自动";
+"Back" = "后退";
 "Black" = "黑色";
 "Black & White" = "黑白";
 "Blue" = "蓝色";
@@ -43,8 +45,10 @@
 "Couldn't save the files in %@." = "无法将文件存储到“%@”。";
 "Create from Photos" = "从照片创建";
 "Crop" = "裁剪";
+"Dark Pages" = "深色页面";
 "Date" = "日期";
 "Delete" = "删除";
+"Delete Bookmark" = "删除书签";
 "Delete Pages" = "删除页面";
 "Discard Scanned Pages" = "放弃已扫描的页面";
 "Done" = "完成";
@@ -65,6 +69,7 @@
 "Find…" = "查找…";
 "Folio can't save to this file. Tools › Save a Copy… keeps your changes" = "Folio 无法存储到此文件。“工具” › “存储副本…”可保留你的更改";
 "Folio saves your changes as you make them" = "Folio 会随时存储你的更改";
+"Forward" = "前进";
 "Found no pages to insert: a PDF with a password or restrictions gives none" = "没有可插入的页面：带密码或限制的 PDF 不提供页面";
 "Found no text to recognize" = "未找到可识别的文本";
 "Green" = "绿色";
@@ -92,9 +97,11 @@
 "Manual" = "手动";
 "Mark for Redaction" = "标记涂黑";
 "Markup" = "标记";
+"Matches" = "搜索结果";
 "More Tools" = "更多工具";
 "Move" = "移动";
 "Move Pages" = "移动页面";
+"Name" = "名称";
 "Next" = "下一个";
 "No Bookmarks" = "没有书签";
 "No Comments" = "没有批注";
@@ -146,6 +153,9 @@
 "Reduce File Size" = "减小文件大小";
 "Reducing file size…" = "正在减小文件大小…";
 "Remove Password" = "移除密码";
+"Rename" = "重新命名";
+"Rename Bookmark" = "重新命名书签";
+"Rename…" = "重新命名…";
 "Resize" = "调整大小";
 "Restrict printing, copying and changes" = "限制打印、拷贝和更改";
 "Rotate" = "旋转";

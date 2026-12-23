@@ -193,6 +193,71 @@ final class ScreenshotTests: XCTestCase {
         shot("long press")
     }
 
+    /// Find lists what it found, and a match pressed shows on its page. The page in view is bookmarked, and the bookmark renamed.
+    func testFindsListAndBookmarks() {
+        openSample()
+        find("Folio")
+        XCTAssertTrue(app.staticTexts["1 of 42"].waitForExistence(timeout: 5))
+        app.buttons["Matches"].firstMatch.tap()
+        let second = app.buttons.matching(NSPredicate(format: "label CONTAINS 'Folio' AND label BEGINSWITH 'Page'")).element(boundBy: 1)
+        XCTAssertTrue(second.waitForExistence(timeout: 5), app.debugDescription)
+        shot("matches")
+        second.tap()
+        XCTAssertTrue(app.staticTexts["2 of 42"].waitForExistence(timeout: 5))
+        shot("match")
+        app.buttons["Cancel"].tap()
+        showPanes()
+        app.buttons["Bookmarks"].firstMatch.tap()
+        app.buttons["Add Bookmark"].tap()
+        let bookmark = app.staticTexts["Page 1"].firstMatch
+        XCTAssertTrue(bookmark.waitForExistence(timeout: 5))
+        bookmark.press(forDuration: 1)
+        app.buttons["Rename…"].tap()
+        let name = app.alerts["Rename Bookmark"].textFields.firstMatch
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.typeText(" of the brief")
+        shot("rename a bookmark")
+        app.alerts.buttons["Rename"].tap()
+        XCTAssertTrue(app.staticTexts["Page 1 of the brief"].waitForExistence(timeout: 5))
+        shot("bookmarks")
+    }
+
+    /// Dark Pages shows the pages light on dark, and the bars with them, until it's turned off.
+    func testDarkPages() {
+        openSample()
+        let paper = point(app.frame.midX, app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Section 1.'")).firstMatch.frame.minY - 12)
+        tools("Dark Pages")
+        waitUntilBlack([paper, point(app.frame.midX, 4)])
+        shot("dark pages")
+        choose("Text Box")
+        point(app.frame.midX, app.frame.midY * 0.9).tap()
+        app.typeText("Typed on a dark page")
+        shot("typing on a dark page")
+        done()
+        tools("Dark Pages")
+        shot("light pages")
+    }
+
+    /// A shape is pulled larger by its corner, and takes another colour and thickness.
+    func testResizeAndRecolour() {
+        openSample()
+        choose("Rectangle")
+        let line = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Section 1.'")).firstMatch.frame, top = line.maxY + 60
+        app.buttons["Colour"].tap()
+        XCTAssertTrue(app.buttons["Blue"].waitForExistence(timeout: 5), app.debugDescription)
+        shot("colours")
+        app.buttons["Blue"].tap()
+        app.buttons["Thickness 7"].tap()
+        point(line.minX + 100, top + 200).tap()   // puts the colours away
+        drag(point(line.minX + 20, top), point(line.minX + 100, top + 50))
+        choose("Select")
+        point(line.minX + 60, top + 25).tap()
+        shot("handles")
+        drag(point(line.minX + 100, top + 50), point(line.minX + 180, top + 110))
+        shot("resized")
+        XCTAssertTrue(undo.isEnabled)
+    }
+
     /// iPad's menu bar and its keys act on the document in front, ⌘Z included.
     func testMenuBarActsOnTheDocument() throws {
         try XCTSkipUnless(pad, "The menu bar is iPad's.")

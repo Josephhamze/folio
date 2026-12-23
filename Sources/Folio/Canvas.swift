@@ -137,6 +137,7 @@ final class Canvas: PDFView {
     /// and the menu never hears them.
     override func didMoveToWindow() {
         super.didMoveToWindow()
+        darken()
         press.view?.removeGestureRecognizer(press)
         window?.addGestureRecognizer(press)
         guard window != nil, let top = sequence(first: self as UIResponder, next: \.next).compactMap({ $0 as? UIViewController }).last,
@@ -149,7 +150,27 @@ final class Canvas: PDFView {
             top.addKeyCommand(command)
         }
     }
+
+    /// The document browser, which shows in the window next, is as light or dark as the device.
+    override func willMove(toWindow new: UIWindow?) {
+        super.willMove(toWindow: new)
+        if new == nil { window?.overrideUserInterfaceStyle = .unspecified }
+    }
     #endif
+
+    /// Whether the pages show light on dark, which the SwiftUI view around this one does by turning its colours over.
+    var dark = false { didSet { if dark != oldValue { darken() } } }
+
+    /// This view stays light, as what's around the pages is turned over too. On iOS it's also what makes the window dark, as
+    /// white bars beside dark pages would glare: there a document's preferredColorScheme does nothing.
+    private func darken() {
+        #if os(macOS)
+        appearance = dark ? NSAppearance(named: .aqua) : nil
+        #else
+        overrideUserInterfaceStyle = dark ? .light : .unspecified
+        window?.overrideUserInterfaceStyle = dark ? .dark : .unspecified
+        #endif
+    }
 
     /// PDFKit registers its own undo for each form field it changes, which would sit beside "Fill Form".
     override var undoManager: UndoManager? { nil }
@@ -540,6 +561,7 @@ final class Canvas: PDFView {
         // The words would take the Fonts panel's choice for themselves.
         NSFontManager.shared.target = self
         #else
+        if dark { field.keyboardAppearance = .dark }
         field.becomeFirstResponder()
         #endif
     }

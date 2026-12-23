@@ -7,6 +7,8 @@ struct FolioApp: App {
     #if os(iOS)
     @UIApplicationDelegateAdaptor private var delegate: AppDelegate
     #else
+    @AppStorage("darkPages") private var darkPages = false
+
     /// SwiftUI's documents save themselves as they change, with no switch to stop it. Folio's wait for ⌘S, so closing or
     /// quitting with changes asks whether to save them.
     /// shortcut: this replaces the answer of SwiftUI's document class, found by its name; were it renamed, Folio would save as
@@ -36,6 +38,9 @@ struct FolioApp: App {
             .restorationBehavior(.disabled)
             .windowStyle(.hiddenTitleBar)
             .defaultSize(width: 760, height: 520)
+            // White bars beside dark pages would glare. All of Folio goes dark, as a window told to by preferredColorScheme
+            // stays dark once it's told no more.
+            .onChange(of: darkPages, initial: true) { NSApplication.shared.appearance = darkPages ? NSAppearance(named: .darkAqua) : nil }
         #else
         DocumentGroupLaunchScene("Folio", backgroundStyle: LinearGradient(colors: [Color(red: 0xE5 / 255, green: 0x48 / 255, blue: 0x4D / 255),
                                                                                     Color(red: 0x9E / 255, green: 0x1B / 255, blue: 0x25 / 255)],
@@ -131,6 +136,7 @@ struct FolioCommands: Commands {
     #else
     private var viewer: Viewer? { Front.shared.document?.viewer }
     #endif
+    @AppStorage("darkPages") private var darkPages = false
 
     var body: some Commands {
         #if os(macOS)
@@ -165,6 +171,11 @@ struct FolioCommands: Commands {
             Button("Single Page") { viewer?.canvas.displayMode = .singlePage }
             Button("Continuous") { viewer?.canvas.displayMode = .singlePageContinuous }
             Button("Two Pages") { viewer?.canvas.displayMode = .twoUpContinuous }
+            Toggle("Dark Pages", isOn: $darkPages)
+            Divider()
+            // Where a link was followed from, and to.
+            Button("Back") { viewer?.canvas.goBack(nil) }.keyboardShortcut("[")
+            Button("Forward") { viewer?.canvas.goForward(nil) }.keyboardShortcut("]")
             Divider()
             Button("Zoom In") { viewer?.canvas.zoomIn(nil) }.keyboardShortcut("+")
             Button("Zoom Out") { viewer?.canvas.zoomOut(nil) }.keyboardShortcut("-")
@@ -184,6 +195,7 @@ struct FolioCommands: Commands {
             Button(viewer?.organizing == true ? "Stop Organizing" : "Organize Pages") { viewer?.organize() }
                 .keyboardShortcut("o", modifiers: [.command, .option])
                 .disabled(viewer?.doc.pdf.isLocked ?? true)
+            Button("Add Bookmark") { viewer?.addBookmark() }.keyboardShortcut("d").disabled(viewer?.isIdle != true)
             Divider()
             PageActions(viewer: viewer)
         }

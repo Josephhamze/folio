@@ -6,10 +6,18 @@ import UniformTypeIdentifiers
 @Observable
 final class Viewer {
     enum Pane: String, CaseIterable, Identifiable {
-        case thumbnails = "Thumbnails", bookmarks = "Bookmarks", comments = "Comments"
+        /// Matches is there while Find has words to look for.
+        case thumbnails = "Thumbnails", bookmarks = "Bookmarks", comments = "Comments", matches = "Matches"
 
         var id: Self { self }
-        var symbol: String { self == .thumbnails ? "rectangle.grid.1x2" : self == .bookmarks ? "bookmark" : "text.bubble" }
+        var symbol: String {
+            switch self {
+            case .thumbnails: "rectangle.grid.1x2"
+            case .bookmarks: "bookmark"
+            case .comments: "text.bubble"
+            case .matches: "magnifyingglass"
+            }
+        }
     }
 
     enum Sheet: Hashable, Identifiable {
@@ -76,6 +84,10 @@ final class Viewer {
     var query = ""
     private(set) var matches: [PDFSelection] = []
     private(set) var match = 0
+    /// The search under way.
+    private var finder: Finder?
+    /// The pane the matches took the place of.
+    @ObservationIgnored private var aside: Pane?
 
     init(doc: FolioDocument) {
         self.doc = doc
@@ -104,16 +116,40 @@ final class Viewer {
     }
     #endif
 
+    /// Looks for the words, in place of any search under way, and lists the matches in the panes. PDFKit looks a few pages at a
+    /// time, so a long file, which takes seconds the first time, doesn't hold up the window. Until it's done, the matches
+    /// stay those of the words before.
     func find() {
-        matches = query.isEmpty ? [] : doc.pdf.findString(query, withOptions: .caseInsensitive)
-        #if os(macOS)
-        matches.forEach { $0.color = .findHighlightColor }
-        #else
-        matches.forEach { $0.color = .systemYellow }
-        #endif
-        canvas.highlightedSelections = matches
+        finder = nil
+        doc.pdf.cancelFindString()
+        guard !query.isEmpty else {
+            if pane == .matches { pane = aside ?? .thumbnails }
+            aside = nil
+            return found([])
+        }
+        if aside == nil { (aside, pane) = (pane, .matches) }
+        let finder = Finder { [weak self] finder in
+            guard let self, self.finder === finder else { return }
+            self.finder = nil
+            found(finder.matches)
+        }
+        (self.finder, doc.pdf.delegate) = (finder, finder)
+        doc.pdf.beginFindString(query, withOptions: .caseInsensitive)
+    }
+
+    private func found(_ new: [PDFSelection]) {
+        matches = new
         match = 0
         showMatch()
+    }
+
+    func goToMatch(_ index: Int) {
+        match = index
+        showMatch()
+        #if os(iOS)
+        // On iPhone the panes cover the page.
+        if UIDevice.current.userInterfaceIdiom == .phone { showsPanes = false }
+        #endif
     }
 
     func step(_ by: Int) {
@@ -123,6 +159,8 @@ final class Viewer {
     }
 
     private func showMatch() {
+        for (index, selection) in matches.enumerated() { selection.color = index == match ? .systemOrange : .systemYellow }
+        canvas.highlightedSelections = matches
         guard matches.indices.contains(match) else { return canvas.clearSelection() }
         canvas.setCurrentSelection(matches[match], animate: true)
         canvas.go(to: matches[match])
@@ -174,6 +212,13 @@ final class Viewer {
         showsPanes = true
     }
 
+    /// Bookmarks the page in view, named after its number, and shows the bookmarks.
+    func addBookmark() {
+        guard let page = doc.pdf.page(at: pageIndex) else { return }
+        doc.addBookmark(to: page, label: String(localized: "Page \(pageIndex + 1)"))
+        show(.bookmarks)
+    }
+
     /// Ends the typing, commits the comment being typed and records the form fills, for when the document closes or the app
     /// leaves the screen.
     func settle() {
@@ -183,7 +228,8 @@ final class Viewer {
     }
 
     var matchLabel: String {
-        query.isEmpty ? "" : matches.isEmpty ? String(localized: "No matches") : String(localized: "\(match + 1) of \(matches.count)")
+        if query.isEmpty || matches.isEmpty && finder != nil { return "" }
+        return matches.isEmpty ? String(localized: "No matches") : String(localized: "\(match + 1) of \(matches.count)")
     }
 
     /// The pages that page commands act on: the selected ones while organizing, otherwise the one in view.
@@ -369,12 +415,14 @@ struct DocumentView: View {
     private var name: String { url?.deletingPathExtension().lastPathComponent ?? String(localized: "Untitled") }
     @FocusState private var searching: Bool
     @Environment(\.undoManager) private var undoManager
+    @AppStorage("darkPages") private var darkPages = false
     #if os(macOS)
     @State private var columns = NavigationSplitViewVisibility.all
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
     #else
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var colorScheme
     @State private var guidingDefault = false
     /// What the next document to open was made for, by a button of the launch screen on iOS 27: Create from Photos or Scan
     /// Document, which then show Photos' picker or the scanner.
@@ -458,21 +506,30 @@ struct DocumentView: View {
         }
     }
 
+    /// The pages, light on dark while Dark Pages is on, as they show here alone: their colours are turned over, then their
+    /// hues back, so a yellow mark stays yellowish.
+    private var pages: some View {
+        PageView(viewer: viewer, dark: darkPages).contrast(darkPages ? -1 : 1).hueRotation(.degrees(darkPages ? 180 : 0))
+    }
+
     #if os(macOS)
     private var layout: some View {
         NavigationSplitView(columnVisibility: $columns) {
             Sidebar(viewer: viewer)
                 .navigationSplitViewColumnWidth(min: 180, ideal: 220)
         } detail: {
-            PageView(viewer: viewer)
+            pages
                 .overlay { if viewer.organizing { Organizer(viewer: viewer) } }
                 .overlay(alignment: .top) { Bars(viewer: viewer) }
                 .safeAreaInset(edge: .top, spacing: 0) { if !viewer.readMode { ToolBar(viewer: viewer) } }
         }
         .toolbar {
             ToolbarItem { organizeButton }
-            ToolbarItem { pageBox }
-            ToolbarItem { Text(viewer.matchLabel).foregroundStyle(.secondary).monospacedDigit() }
+            ToolbarItem { pageBox.padding(.trailing, 10) }
+            if !viewer.matchLabel.isEmpty {
+                ToolbarSpacer(.fixed)
+                ToolbarItem { Text(viewer.matchLabel).foregroundStyle(.secondary).monospacedDigit().padding(.horizontal, 10) }
+            }
         }
         .toolbar(viewer.readMode ? .hidden : .visible, for: .windowToolbar)
         .searchable(text: $viewer.query, placement: .toolbar, prompt: "Find")
@@ -499,7 +556,7 @@ struct DocumentView: View {
     /// Redo and Done, which ends them, the navigation bar's.
     private var layout: some View {
         let editing = viewer.markingUp || viewer.organizing
-        return PageView(viewer: viewer)
+        return pages
             .overlay { if viewer.organizing { Organizer(viewer: viewer) } }
             .overlay(alignment: .top) { Bars(viewer: viewer) }
             // What acts on the selected mark, over the foot of the page.
@@ -541,6 +598,8 @@ struct DocumentView: View {
             }
             // After the inspector: on iOS 27, a toolbar inside it never reaches the navigation bar.
             .toolbar(editing ? .hidden : .visible, for: .navigationBar)
+            // Told, as it stays as it was when the device or Dark Pages goes dark with the document open: black on black.
+            .toolbarColorScheme(colorScheme, for: .navigationBar)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if !editing {
@@ -557,6 +616,7 @@ struct DocumentView: View {
                             Divider()
                             ControlGroup { undoRedo }
                             Button("Organize Pages") { viewer.organize() }.disabled(viewer.doc.pdf.isLocked)
+                            Toggle("Dark Pages", isOn: $darkPages)
                             Divider()
                             ToolsMenu(viewer: viewer)
                             Divider()
@@ -851,22 +911,26 @@ struct Tile: ButtonStyle {
 #if os(macOS)
 struct PageView: NSViewRepresentable {
     let viewer: Viewer
+    let dark: Bool
 
     func makeNSView(context: Context) -> Canvas { viewer.canvas }
 
     func updateNSView(_ canvas: Canvas, context: Context) {
         let _ = viewer.doc.revision
+        canvas.dark = dark
         viewer.showPages()
     }
 }
 #else
 struct PageView: UIViewRepresentable {
     let viewer: Viewer
+    let dark: Bool
 
     func makeUIView(context: Context) -> Canvas { viewer.canvas }
 
     func updateUIView(_ canvas: Canvas, context: Context) {
         let _ = viewer.doc.revision
+        canvas.dark = dark
         viewer.showPages()
     }
 }
@@ -879,17 +943,21 @@ struct Sidebar: View {
         @Bindable var viewer = viewer
         VStack(spacing: 0) {
             Picker("Show", selection: $viewer.pane) {
-                ForEach(Viewer.Pane.allCases) { Label(LocalizedStringKey($0.rawValue), systemImage: $0.symbol).help(LocalizedStringKey($0.rawValue)) }
+                ForEach(Viewer.Pane.allCases.filter { $0 != .matches || !viewer.query.isEmpty }) { Label(LocalizedStringKey($0.rawValue), systemImage: $0.symbol).help(LocalizedStringKey($0.rawValue)) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .labelStyle(.iconOnly)
             .padding(8)
-            switch viewer.pane {
-            case .thumbnails: Thumbnails(canvas: viewer.canvas)
-            case .bookmarks: Bookmarks(viewer: viewer)
-            case .comments: Comments(viewer: viewer)
+            Group {
+                switch viewer.pane {
+                case .thumbnails: Thumbnails(canvas: viewer.canvas)
+                case .bookmarks: Bookmarks(viewer: viewer)
+                case .comments: Comments(viewer: viewer)
+                case .matches: Matches(viewer: viewer)
+                }
             }
+            .frame(maxHeight: .infinity)   // so a pane with nothing in it leaves the picker at the top
         }
     }
 }
@@ -928,25 +996,109 @@ struct Thumbnails: UIViewRepresentable {
 extension PDFOutline: @retroactive Identifiable {
     /// The children, or nil for a leaf, as `List` wants them.
     var kids: [PDFOutline]? { numberOfChildren == 0 ? nil : (0..<numberOfChildren).compactMap { child(at: $0) } }
+    /// Where it goes: its destination, or its go-to action's, which a file can give it instead.
+    var target: PDFDestination? { destination ?? (action as? PDFActionGoTo)?.destination }
 }
 
+/// The bookmarks: a tap goes to one's page; a right-click or a long press renames or deletes it. Add Bookmark bookmarks the
+/// page in view.
 struct Bookmarks: View {
     let viewer: Viewer
+    @State private var renaming: PDFOutline?
+    @State private var name = ""
 
     var body: some View {
         let _ = viewer.doc.revision
+        VStack(spacing: 0) {
+            bookmarks.frame(maxHeight: .infinity)
+            Button("Add Bookmark", systemImage: "plus") { viewer.addBookmark() }
+                .disabled(!viewer.isIdle)
+                .padding(8)
+        }
+        .alert("Rename Bookmark", isPresented: Binding { renaming != nil } set: { if !$0 { renaming = nil } }) {
+            TextField("Name", text: $name)
+            Button("Rename") { if let renaming { viewer.doc.renameBookmark(renaming, to: name) } }
+                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    @ViewBuilder private var bookmarks: some View {
         if let items = viewer.doc.pdf.outlineRoot?.kids {
             List(items, children: \.kids) { item in
                 Text(item.label ?? "")
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
-                    // A bookmark goes to its page by a destination or by a go-to action, which has none.
-                    .onTapGesture {
-                        if let destination = item.destination ?? (item.action as? PDFActionGoTo)?.destination { viewer.canvas.go(to: destination) }
+                    .onTapGesture { if let target = item.target { viewer.canvas.go(to: target) } }
+                    .contextMenu {
+                        Group {
+                            Button("Rename…") { (renaming, name) = (item, item.label ?? "") }
+                            Button("Delete", role: .destructive) { viewer.doc.deleteBookmark(item) }
+                        }
+                        .disabled(!viewer.isIdle)
                     }
             }
         } else {
             ContentUnavailableView("No Bookmarks", systemImage: "bookmark")
+        }
+    }
+}
+
+/// Collects what PDFKit finds as it looks through a file, and says when it's done.
+private final class Finder: NSObject, PDFDocumentDelegate {
+    private(set) var matches: [PDFSelection] = []
+    private let done: (Finder) -> Void
+
+    init(done: @escaping (Finder) -> Void) { self.done = done }
+
+    func didMatchString(_ match: PDFSelection) { matches.append(match) }
+
+    func documentDidEndDocumentFind(_ notification: Notification) { done(self) }
+}
+
+extension PDFSelection {
+    /// A match and the words around it on its page, on one line.
+    var context: (before: String, match: String, after: String) {
+        guard let page = pages.first, let text = page.string as NSString?, case let range = range(at: 0, on: page), range.upperBound <= text.length
+        else { return ("", string ?? "", "") }
+        let start = max(0, range.location - 30), end = min(text.length, range.upperBound + 90)
+        let line = { (from: Int, to: Int) in
+            from == to ? "" : text.substring(with: text.rangeOfComposedCharacterSequences(for: NSRange(location: from, length: to - from))).replacing(#/\s+/#, with: " ")
+        }
+        var before = line(start, range.location)
+        // From a whole word on, in a language that puts spaces between them.
+        if start > 0 { before = "…" + (before.firstIndex(of: " ").map { String(before[$0...].dropFirst()) } ?? before) }
+        return (before, line(range.location, range.upperBound), line(range.upperBound, end))
+    }
+}
+
+/// What Find found: each match among the words around it, and its page. A press goes to it.
+struct Matches: View {
+    let viewer: Viewer
+
+    var body: some View {
+        if viewer.matches.isEmpty {
+            // Nothing yet while it looks, rather than say there's nothing.
+            if viewer.matchLabel.isEmpty { Spacer() } else { ContentUnavailableView.search(text: viewer.query) }
+        } else {
+            ScrollViewReader { list in
+                List(viewer.matches.indices, id: \.self) { index in
+                    let match = viewer.matches[index], words = match.context
+                    Button { viewer.goToMatch(index) } label: {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Page \((match.pages.first.map { viewer.doc.pdf.index(for: $0) } ?? 0) + 1)")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                            Text("\(words.before)\(Text(words.match).bold())\(words.after)").lineLimit(2)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .listRowBackground(index == viewer.match ? Color.accentColor.opacity(0.2) : nil)
+                }
+                .onChange(of: viewer.match) { list.scrollTo(viewer.match) }
+            }
         }
     }
 }
@@ -1044,6 +1196,7 @@ struct Bars: View {
                     Button("Previous", systemImage: "chevron.left") { viewer.step(-1) }
                     Text(viewer.matchLabel).monospacedDigit()
                     Button("Next", systemImage: "chevron.right") { viewer.step(1) }
+                    Button("Matches", systemImage: "list.bullet") { viewer.show(.matches) }.disabled(viewer.matches.isEmpty)
                 }
                 .labelStyle(.iconOnly)
                 .pill()
