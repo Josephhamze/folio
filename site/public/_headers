@@ -2,3 +2,5 @@
   Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   Referrer-Policy: same-origin
   X-Content-Type-Options: nosniff
+  # no-transform keeps Cloudflare from adding its analytics script, which alpha-pms.com has on, to the pages.
+  Cache-Control: public, max-age=0, must-revalidate, no-transform

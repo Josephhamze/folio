@@ -74,7 +74,7 @@ This builds and signs `build/Folio.app`, then opens it. To keep Folio, copy `bui
 - `./build.sh screenshots` takes the App Store's screenshots, into `build/app-store`, and frames them for the listing, into `build/app-store/listing`. The Screenshots workflow does the same on GitHub.
 - `./build.sh ios-release` uploads a build to App Store Connect, and the TestFlight workflow does the same from GitHub. [`docs/app-store.md`](docs/app-store.md) has the one-time setup and the listing.
 - `swift icon/icon.swift` draws the icon and the dmg window's background from code, into `icon/Folio.icns`, `icon/logo.png` and `icon/dmg.png`.
-- [`site`](site) is Folio's website, in English, French and Chinese: `node site/build.mjs` makes its pages from [`site/words`](site/words), with the version in `Info.plist`, and `npx wrangler dev`, from `site`, shows them. Publish them with `npx wrangler deploy`, from `site`, once the new version is out.
+- [`site`](site) is Folio's website, in English, French and Chinese: `node site/build.mjs` makes its pages from [`site/words`](site/words), with the version in `Info.plist`, and `npx wrangler dev`, from `site`, shows them. Cloudflare publishes them on each push to main that changes `site` or `Info.plist`, so change the version there only once its dmg is ready.
 - The design and the build plan are in [`docs/superpowers`](docs/superpowers).
 - [`Localization`](Localization) has Folio's French and Chinese, each line a translation of Folio's English. Words added to Folio need a line in both, and `swift test` checks that the two tables match each other, the code and the numbers and names each line takes.
 
