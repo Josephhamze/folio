@@ -56,6 +56,7 @@ FIXED
 • Typed words keep their font, and lines their thickness, once saved on iOS 27.
 • Signatures, stamps and typed words sit upright on turned pages.
 • Links on pages inserted from another file lead where they should.
+• Folio stays on your page when pages are added, moved or deleted.
 • A document's name can be read in dark mode.
 • Find finds Chinese words in PDFs made on a Mac or iPhone.
 
@@ -131,6 +132,7 @@ CORRIGÉ
 • Les mots saisis gardent leur police, et les traits leur épaisseur, une fois enregistrés sous iOS 27.
 • Signatures, tampons et mots saisis restent droits sur les pages tournées.
 • Les liens des pages insérées d’un autre fichier mènent au bon endroit.
+• Folio reste sur la page affichée quand vous ajoutez, déplacez ou supprimez des pages.
 • Le nom du document se lit en mode sombre.
 • Rechercher trouve les mots chinois des PDF créés sur Mac ou iPhone.
 
@@ -206,6 +208,7 @@ Folio est gratuit et open source, et il existe aussi sur Mac.
 • 在 iOS 27 上存储后，输入的文字保留字体，线条保留粗细。
 • 在旋转过的页面上，签名、印章和输入的文字保持正向。
 • 从其他文件插入的页面，链接会跳转到正确的位置。
+• 添加、移动或删除页面后，仍停留在当前页面。
 • 深色模式下可以看清文稿名称。
 • 在 Mac 或 iPhone 上生成的 PDF 里，“查找”能找到“工具”“日期”等常用词。
 
