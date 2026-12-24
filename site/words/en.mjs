@@ -64,7 +64,7 @@ export default {
         ['Can I search a scan?', 'Tools › Recognize Text reads the pages on your device, in English, French, Chinese and many other languages. Then Find finds the words, and you can select and copy them.'],
       ]],
       ['The app', [
-        ['How do I update Folio?', 'On the Mac, choose Folio › Check for Updates. It opens a page here that says whether yours is the latest. On iPhone and iPad, the App Store updates it.'],
+        ['How do I update Folio?', 'On the Mac, choose Folio › Check for Updates. It opens a page here that says whether yours is the latest. Folio 1.1 and earlier have no such item: download Folio again from this site and replace the old copy. On iPhone and iPad, the App Store updates it.'],
         ['How do I change its language?', 'Folio follows your device: English, French or Simplified Chinese. To change Folio alone, on the Mac use System Settings › General › Language & Region › Applications; on iPhone and iPad, Settings › Apps › Folio › Language.'],
         ['Why isn’t Folio in my App Store?', 'Folio isn’t on the App Store yet in the European Union, mainland China, Russia or Belarus. The Mac version downloads from this site in every country.'],
       ]],

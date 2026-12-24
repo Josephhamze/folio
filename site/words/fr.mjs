@@ -63,7 +63,7 @@ export default {
         ['Puis-je chercher dans une numérisation ?', 'Outils › Reconnaître le texte lit les pages sur votre appareil, en français, en anglais, en chinois et dans bien d’autres langues. Rechercher trouve ensuite les mots, et vous pouvez les sélectionner et les copier.'],
       ]],
       ['L’app', [
-        ['Comment mettre Folio à jour ?', 'Sur le Mac, choisissez Folio › Rechercher des mises à jour. Une page de ce site s’ouvre et dit si vous avez la dernière version. Sur iPhone et iPad, l’App Store s’en charge.'],
+        ['Comment mettre Folio à jour ?', 'Sur le Mac, choisissez Folio › Rechercher des mises à jour. Une page de ce site s’ouvre et dit si vous avez la dernière version. Jusqu’à la 1.1, cette commande n’existe pas : téléchargez de nouveau Folio sur ce site et remplacez l’ancienne copie. Sur iPhone et iPad, l’App Store s’en charge.'],
         ['Comment changer sa langue ?', 'Folio suit votre appareil : français, anglais ou chinois simplifié. Pour ne changer que Folio, sur le Mac, Réglages Système › Général › Langue et région › Applications ; sur iPhone et iPad, Réglages › Apps › Folio › Langue.'],
         ['Pourquoi Folio n’est-il pas dans mon App Store ?', 'Folio n’est pas encore sur l’App Store dans l’Union européenne, en Chine continentale, en Russie ni en Biélorussie. La version Mac se télécharge sur ce site dans tous les pays.'],
       ]],
