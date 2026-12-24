@@ -33,7 +33,7 @@ export default {
 
   news: {
     title: 'New in 1.2',
-    all: ['On iPhone and iPad, and soon on the Mac', ['Pull a mark by its corner to resize it, and change its colour or thickness whenever you like.', 'Text boxes hold several lines, and pen strokes come out smooth.', 'Each tool remembers its own colour and thickness.', 'Bookmarks of your own, a list of everything Find finds, and Dark Pages.', 'Flatten Marks makes marks and filled-in fields part of the page.', 'Reduce File Size makes a scan light enough to send.']],
+    all: ['Coming to iPhone and iPad first, then the Mac', ['Pull a mark by its corner to resize it, and change its colour or thickness whenever you like.', 'Text boxes hold several lines, and pen strokes come out smooth.', 'Each tool remembers its own colour and thickness.', 'Bookmarks of your own, a list of everything Find finds, and Dark Pages.', 'Flatten Marks makes marks and filled-in fields part of the page.', 'Reduce File Size makes a scan light enough to send.']],
     mac: ['Coming to the Mac as well', ['Combine Files makes one PDF of several.', 'Stamps, dates, signatures from a photo, and initials on every page at once.', 'Organize Pages, splitting, passwords and redaction.', 'Recognize Text makes scans searchable, and your iPhone scans straight into a file.', 'French and Chinese.']],
   },
 
