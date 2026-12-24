@@ -7,7 +7,7 @@ What goes into App Store Connect for Folio on iPhone and iPad.
 1. **Sign Xcode in.** In Xcode › Settings › Accounts, add the Apple Account of team PP6TZWTTLG. `./build.sh ios-release` then makes the Apple Distribution certificate and the App Store profile by itself.
 2. **Make the app record.** In App Store Connect › Apps › New App, pick iOS, the name below, English (U.S.), the bundle ID `com.alphapms.folio` and the SKU `folio`. If the bundle ID isn't offered, register it under Certificates, Identifiers & Profiles › Identifiers first.
 3. **Upload.** `./build.sh ios-release` archives the app and uploads it. Each build's number is the commit count, so it always goes up.
-4. **Screenshots.** `./build.sh screenshots` takes them, into `build/app-store`: five for the 6.9-inch iPhone (1320 × 2868) and five for the 13-inch iPad (2064 × 2752). `icon/app-store.swift` then puts each in a drawn iPhone or iPad, under a headline on Folio's red, into `build/app-store/listing`, and those go on the listing. App Store Connect scales them down for the smaller sizes. The Screenshots workflow does it all on GitHub: run it from the Actions tab, or with `gh workflow run screenshots.yml`.
+4. **Screenshots.** `./build.sh screenshots` takes them, into `build/app-store`: five for the 6.9-inch iPhone (1320 × 2868) and five for the 13-inch iPad (2064 × 2752). `icon/app-store.swift` then puts each in a drawn iPhone or iPad, under a headline on Folio's red, into `build/app-store/listing`, and those go on the listing. App Store Connect scales them down for the smaller sizes. The Screenshots workflow does it all on GitHub: run it from the Actions tab, or with `gh workflow run screenshots.yml`. For 1.2, five more were put in the same frames, each in English, French and Chinese: Mark up any PDF, Sign in seconds, Find every word, Put pages in order and Read at night. Their pictures were taken by hand, of a garden plot's agreement written in each language. The English listing shows them first, then the workflow's PDFs from photos and Keep it private.
 
 ## TestFlight from GitHub
 
@@ -40,7 +40,7 @@ The key made the certificate and the profile through the App Store Connect API. 
 - **What's New** (1.0): First release on iPhone and iPad.
 - **What's New** (1.0.1): Make Folio your default PDF app: the first time you open a document, Folio shows how in four short steps, so the PDFs you tap in Files open in Folio. Tools › Make Default PDF App shows the steps again at any time.
 
-French and Chinese have a listing of their own below, with the same words. Their three addresses are the English ones with `/fr` or `/zh` after the site's name, and their screenshots are the English ones.
+French and Chinese have a listing of their own below, with the same words. Their three addresses are the English ones with `/fr` or `/zh` after the site's name, and their screenshots show Folio in their own language.
 
 ### What's New in 1.2
 
