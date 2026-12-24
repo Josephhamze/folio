@@ -32,8 +32,8 @@ export default {
 
   news: {
     title: 'Nouveautés de la version 1.2',
-    all: ['Sur Mac, iPhone et iPad', ['Tirez une annotation par son coin pour l’agrandir, et changez sa couleur ou son épaisseur quand vous voulez.', 'Les zones de texte prennent plusieurs lignes, et les traits du stylo sont lisses.', 'Chaque outil retient sa couleur et son épaisseur.', 'Vos propres signets, la liste de tous les résultats d’une recherche, et Pages sombres.', 'Aplatir les annotations les intègre à la page, avec les champs remplis.', 'Réduire la taille du fichier rend une numérisation assez légère pour être envoyée.']],
-    mac: ['Et sur le Mac, depuis la 1.1', ['Réunir des fichiers fait un seul PDF de plusieurs.', 'Tampons, dates, signatures tirées d’une photo, et initiales sur toutes les pages d’un coup.', 'Organiser les pages, scinder, mots de passe et caviardage.', 'Reconnaître le texte permet de chercher dans une numérisation, et votre iPhone numérise directement dans un fichier.', 'Le français et le chinois.']],
+    all: ['Sur iPhone et iPad, et bientôt sur le Mac', ['Tirez une annotation par son coin pour l’agrandir, et changez sa couleur ou son épaisseur quand vous voulez.', 'Les zones de texte prennent plusieurs lignes, et les traits du stylo sont lisses.', 'Chaque outil retient sa couleur et son épaisseur.', 'Vos propres signets, la liste de tous les résultats d’une recherche, et Pages sombres.', 'Aplatir les annotations les intègre à la page, avec les champs remplis.', 'Réduire la taille du fichier rend une numérisation assez légère pour être envoyée.']],
+    mac: ['Bientôt aussi sur le Mac', ['Réunir des fichiers fait un seul PDF de plusieurs.', 'Tampons, dates, signatures tirées d’une photo, et initiales sur toutes les pages d’un coup.', 'Organiser les pages, scinder, mots de passe et caviardage.', 'Reconnaître le texte permet de chercher dans une numérisation, et votre iPhone numérise directement dans un fichier.', 'Le français et le chinois.']],
   },
 
   update: {
