@@ -427,6 +427,20 @@ final class AnnotationTests: XCTestCase {
         }
     }
 
+    /// A text box read from a file turns with its page as the file draws it, with all its words, on the page and once saved.
+    func testATurnedPageKeepsTheWordsOfAFilesTextBox() throws {
+        let first = FolioDocument(pdf: makePDF([[]])), words = textBox(at: CGPoint(x: 100, y: 600), on: first.pages[0])
+        words.look = words.look.holding("Paid in full by transfer")
+        first.pages[0].addAnnotation(words)
+        let doc = FolioDocument(pdf: PDFDocument(data: try first.snapshot(contentType: .pdf))!)
+        let ink = Double(darkPixels(doc.pages[0], in: CGRect(x: 90, y: 580, width: 140, height: 40)))
+        XCTAssertGreaterThan(ink, 3000)
+        doc.rotate(doc.pages, by: 90)
+        for page in [doc.pages[0], PDFDocument(data: try doc.snapshot(contentType: .pdf))!.page(at: 0)!] {
+            XCTAssertEqual(Double(darkPixels(page, in: CGRect(x: 580, y: 382, width: 40, height: 140))), ink, accuracy: ink / 10)
+        }
+    }
+
     /// A corner pulled leaves the opposite one where it was. Rectangles stretch, and the rest keep their shape, text in a font
     /// that grows with it. A line's end goes where it's pulled. Nothing gets too small to see, or turns over.
     func testPullingAHandle() throws {

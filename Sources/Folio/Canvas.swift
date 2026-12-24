@@ -58,11 +58,13 @@ final class Canvas: PDFView {
     private(set) var start: (point: CGPoint, page: PDFPage)?
     /// The selected annotation's bounds when the drag began.
     private var origin: CGRect?
-    /// The selected annotation's handle the drag took hold of, and its look then.
-    private var pulled: (handle: Int, from: Look)?
+    /// The selected annotation the drag took hold of by a handle, and its look then.
+    private var pulled: (handle: Int, mark: PDFAnnotation, from: Look)?
     /// The pen's points so far, and what the drag would add, shown without undo until the mouse goes up.
     private var stroke: [CGPoint] = []
     private var draft: PDFAnnotation?
+    /// The page in view, and its number, as the pages began to change.
+    private var inView: (page: PDFPage, number: Int)?
     /// Each form field's text and state when last committed.
     private var fields: [PDFAnnotation: Field] = [:]
     /// The words over a text box being typed into. A box `adding` names isn't on its page yet.
@@ -123,6 +125,8 @@ final class Canvas: PDFView {
         for name in [Notification.Name.PDFViewScaleChanged, .PDFViewDisplayModeChanged] {
             NotificationCenter.default.addObserver(self, selector: #selector(outlineSelection), name: name, object: self)
         }
+        NotificationCenter.default.addObserver(self, selector: #selector(markSwapped), name: .markSwapped, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(pagesChanging), name: .pagesChanging, object: nil)
     }
 
     required init?(coder: NSCoder) { fatalError() }
@@ -243,7 +247,7 @@ final class Canvas: PDFView {
             let picks = true
             #endif
             if let selected, let handle = handle(at: convert(point, from: page)) {
-                pulled = (handle, selected.look)
+                pulled = (handle, selected, selected.look)
                 return true
             }
             if let hit, hit.isMark, picks {
@@ -301,7 +305,10 @@ final class Canvas: PDFView {
         case .select:
             guard let selected else { return false }
             if let pulled {
-                selected.look = pulled.from.pulling(pulled.handle, by: CGVector(dx: point.x - from.x, dy: point.y - from.y))
+                // A copy is pulled in place of a mark as its file draws it, which stays that way.
+                let mark = selected.isDrawnByFile ? selected.copy() as! PDFAnnotation : selected
+                mark.look = pulled.from.pulling(pulled.handle, by: CGVector(dx: point.x - from.x, dy: point.y - from.y))
+                if mark !== selected { page.swap(selected, for: mark) }
                 sharpenAnnotations()
             } else if let origin {
                 selected.bounds = origin.offsetBy(dx: point.x - from.x, dy: point.y - from.y)
@@ -338,9 +345,12 @@ final class Canvas: PDFView {
         guard let (from, page) = start else { return }
         switch viewer.tool {
         case .select:
-            if let selected, let pulled, point != from {
+            if let selected, let pulled {
+                // Back as it was, for the change to do, and undo.
                 let new = selected.look
-                return viewer.doc.change("Resize", do: { selected.look = new }, undo: { selected.look = pulled.from })
+                if selected !== pulled.mark { page.swap(selected, for: pulled.mark) } else if point != from { selected.look = pulled.from }
+                if point != from { viewer.doc.set(new, of: pulled.mark, name: "Resize") }
+                return
             }
             guard let selected, let origin, selected.bounds != origin else { return }
             let moved = selected.bounds
@@ -430,7 +440,29 @@ final class Canvas: PDFView {
     #endif
 
     @objc private func pageChanged() {
-        viewer.pageIndex = currentPage.flatMap { document?.index(for: $0) } ?? 0
+        viewer.pageIndex = (document?.number(of: currentPage) ?? 1) - 1
+    }
+
+    /// Stays on the page in view as others come and go, or on the one that takes its place: PDFKit would go to the end of the
+    /// document, or on iOS its start.
+    @objc private func pagesChanging(_ note: Notification) {
+        guard inView == nil, note.object as? PDFDocument === document, let page = currentPage, let number = document?.number(of: page) else { return }
+        inView = (page, number)
+        // Once they have, and PDFKit has laid them out.
+        DispatchQueue.main.async { [self, viewer] in
+            inView = nil
+            viewer.go(toPage: viewer.doc.pdf.number(of: page) ?? number)
+        }
+    }
+
+    /// Follows a mark that has taken the place of the one selected, or being typed into.
+    @objc private func markSwapped(_ note: Notification) {
+        guard let old = note.object as? PDFAnnotation, let new = note.userInfo?["new"] as? PDFAnnotation else { return }
+        if selected === old { selected = new }
+        if editor?.box === old {
+            editor?.box = new
+            viewer.typing = new
+        }
     }
 
     #if os(macOS)
@@ -606,13 +638,15 @@ final class Canvas: PDFView {
         NSFontManager.shared.target = nil
         if window?.firstResponder === field { window?.makeFirstResponder(self) }
         #endif
-        let text = field.string
+        let text = field.string, changed = text != box.contents ?? ""
         field.removeFromSuperview()
-        defer { if box.page != nil, viewer.tool == .select { selected = box } }
-        guard text != box.contents ?? "" else { return }
-        guard let adding else { return viewer.doc.setWords(text, of: box, name: "Edit Text") }
-        box.look = look(of: box, on: page).holding(text)
-        viewer.doc.add(box, to: page, name: adding)
+        if changed, let adding {
+            box.look = look(of: box, on: page).holding(text)
+            viewer.doc.add(box, to: page, name: adding)
+        }
+        if box.page != nil, viewer.tool == .select { selected = box }
+        // Once it's selected, as another may take its place.
+        if changed, adding == nil { viewer.doc.setWords(text, of: box, name: "Edit Text") }
     }
 
     #if os(macOS)

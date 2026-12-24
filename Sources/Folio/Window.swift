@@ -86,6 +86,8 @@ final class Viewer {
     private(set) var match = 0
     /// The search under way.
     private var finder: Finder?
+    /// The document's pages as the search began.
+    @ObservationIgnored private var searched: [PDFPage] = []
     /// The pane the matches took the place of.
     @ObservationIgnored private var aside: Pane?
 
@@ -118,10 +120,11 @@ final class Viewer {
 
     /// Looks for the words, in place of any search under way, and lists the matches in the panes. PDFKit looks a few pages at a
     /// time, so a long file, which takes seconds the first time, doesn't hold up the window. Until it's done, the matches
-    /// stay those of the words before.
-    func find() {
+    /// stay those of the words before. Then it goes to the first, unless it's `staying` on the page in view.
+    func find(staying: Bool = false) {
         finder = nil
         doc.pdf.cancelFindString()
+        searched = doc.pages
         guard !query.isEmpty else {
             if pane == .matches { pane = aside ?? .thumbnails }
             aside = nil
@@ -131,16 +134,21 @@ final class Viewer {
         let finder = Finder { [weak self] finder in
             guard let self, self.finder === finder else { return }
             self.finder = nil
-            found(finder.matches)
+            found(finder.matches, staying: staying)
         }
         (self.finder, doc.pdf.delegate) = (finder, finder)
         doc.pdf.beginFindStrings(query == query.inRadicals ? [query] : [query, query.inRadicals], withOptions: .caseInsensitive)
     }
 
-    private func found(_ new: [PDFSelection]) {
+    /// Looks again once pages have come, gone or moved: a match on a page that's gone leads nowhere.
+    func findAgain() {
+        if !query.isEmpty, doc.pages != searched { find(staying: true) }
+    }
+
+    private func found(_ new: [PDFSelection], staying: Bool = false) {
         matches = new
-        match = 0
-        showMatch()
+        match = staying ? new.firstIndex { doc.pdf.number(of: $0.pages.first) ?? 0 > pageIndex } ?? 0 : 0
+        showMatch(staying: staying)
     }
 
     func goToMatch(_ index: Int) {
@@ -158,10 +166,10 @@ final class Viewer {
         showMatch()
     }
 
-    private func showMatch() {
+    private func showMatch(staying: Bool = false) {
         for (index, selection) in matches.enumerated() { selection.color = index == match ? .systemOrange : .systemYellow }
         canvas.highlightedSelections = matches
-        guard matches.indices.contains(match) else { return canvas.clearSelection() }
+        guard !staying, matches.indices.contains(match) else { return canvas.clearSelection() }
         canvas.setCurrentSelection(matches[match], animate: true)
         canvas.go(to: matches[match])
     }
@@ -173,13 +181,14 @@ final class Viewer {
         canvas.go(to: page)
     }
 
-    /// The page to open at when the pages first show: where the file was left last time.
+    /// The page to open at when the pages first show, where the file was left last time, or when another PDF's take their place.
     @ObservationIgnored var resume: Int?
 
     /// Puts the pages in the page view, unless the file is locked: PDFKit would ask for its password a second time.
     func showPages() {
         let pdf = doc.pdf.isLocked ? nil : doc.pdf
         guard canvas.document !== pdf else { return }
+        if canvas.document != nil, resume == nil { resume = pageIndex }
         canvas.document = pdf
         guard pdf != nil, let resume else { return }
         self.resume = nil
@@ -357,61 +366,49 @@ final class Viewer {
         message = count == 1 ? String(localized: "Added to 1 more page") : String(localized: "Added to \(count) more pages")
     }
 
-    /// Reads the words on the pages that have no text, showing how far it's got, then says how it went. It stays on the page:
-    /// the pages it puts back would show the first.
+    /// Reads the words on the pages that have no text, showing how far it's got, then says how it went.
     func recognizeText() {
         settle()
         busy = String(localized: "Recognizing text…")
-        let at = pageIndex
         Task { @MainActor in
             let (read, of) = await doc.recognizeText { done, count in self.busy = String(localized: "Recognizing text… \(done + 1) of \(count)") }
             busy = nil
-            go(toPage: at + 1)
             message = of == 0 ? String(localized: "Every page has its text already") : read == 0 ? String(localized: "Found no text to recognize")
                 : read == 1 ? String(localized: "Recognized the text on 1 page") : String(localized: "Recognized the text on \(read) pages")
         }
     }
 
-    /// Burns in the redaction marks, showing it's at work, then says how it went, staying on the page.
+    /// Burns in the redaction marks, showing it's at work, then says how it went.
     func applyRedactions() {
         settle()
         busy = String(localized: "Applying redactions…")
-        let at = pageIndex
         Task { @MainActor in
             let count = await doc.applyRedactions()
             busy = nil
-            go(toPage: at + 1)
             message = count.map { $0 == 1 ? String(localized: "Redacted 1 page") : String(localized: "Redacted \($0) pages") }
                 ?? String(localized: "Couldn't apply the redactions")
         }
     }
 
-    /// Makes the marks part of the pages, showing it's at work, then says so, staying on the page.
+    /// Makes the marks part of the pages, showing it's at work, then says so.
     func flatten() {
         settle()
         busy = String(localized: "Flattening marks…")
-        let at = pageIndex
         Task { @MainActor in
             let done = await doc.flatten()
             busy = nil
-            go(toPage: at + 1)
             message = done ? String(localized: "The marks are now part of the pages") : String(localized: "Couldn't flatten the marks")
         }
     }
 
-    /// Rewrites the document smaller, staying on its page, and says by how much, or that it can't be.
+    /// Rewrites the document smaller, and says by how much, or that it can't be.
     func reduceFileSize() {
         settle()
         busy = String(localized: "Reducing file size…")
         Task { @MainActor in
-            resume = pageIndex
             let sizes = await doc.reduceFileSize()
             busy = nil
-            guard let sizes else {
-                resume = nil
-                message = String(localized: "Couldn't make it any smaller")
-                return
-            }
+            guard let sizes else { return message = String(localized: "Couldn't make it any smaller") }
             let size = { (bytes: Int) in ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file) }
             message = "\(size(sizes.before)) → \(size(sizes.after))"
         }
@@ -462,6 +459,7 @@ struct DocumentView: View {
                 if let mark = viewer.canvas.selected, mark.page?.document !== viewer.doc.pdf { viewer.canvas.selected = nil }
                 viewer.canvas.outlineSelection()
                 viewer.canvas.sharpenAnnotations()
+                viewer.findAgain()
             }
             .sheet(item: $viewer.sheet) { sheet in
                 if case .signature(let tool) = sheet { SignatureSheet(viewer: viewer, tool: tool) }
@@ -1008,8 +1006,8 @@ extension PDFPage {
         let own = unsafeBitCast(method_getImplementation(method), to: (@convention(c) (PDFPage, Selector) -> NSString?).self)
         let byPlace: @convention(block) (PDFPage) -> NSString? = { page in
             let label = own(page, selector)
-            guard let document = page.document, label == nil || label as String? == page.pageRef.map({ "\($0.pageNumber)" }) else { return label }
-            return "\(document.index(for: page) + 1)" as NSString
+            guard let number = page.document?.number(of: page), label == nil || label as String? == page.pageRef.map({ "\($0.pageNumber)" }) else { return label }
+            return "\(number)" as NSString
         }
         method_setImplementation(method, imp_implementationWithBlock(byPlace))
     }()
@@ -1082,6 +1080,15 @@ struct Bookmarks: View {
     }
 }
 
+extension PDFDocument {
+    /// The page's place, counting from 1, or nil once it has left the document, when PDFKit says it's the largest number
+    /// there is, and one more is a crash.
+    func number(of page: PDFPage?) -> Int? {
+        guard let page, case let index = index(for: page), index != NSNotFound else { return nil }
+        return index + 1
+    }
+}
+
 private extension String {
     /// The words as a PDF made on a Mac or iPhone holds them. A Chinese font draws 工 and the radical ⼯ with one shape, which
     /// the file then says is the radical, and PDFKit tells the two apart: looking for 工具 found nothing.
@@ -1135,9 +1142,9 @@ struct Matches: View {
                     let match = viewer.matches[index], words = match.context
                     Button { viewer.goToMatch(index) } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("Page \((match.pages.first.map { viewer.doc.pdf.index(for: $0) } ?? 0) + 1)")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                            if let number = viewer.doc.pdf.number(of: match.pages.first) {
+                                Text("Page \(number)").font(.caption).foregroundStyle(.secondary)
+                            }
                             Text("\(words.before)\(Text(words.match).bold())\(words.after)").lineLimit(2)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1178,9 +1185,9 @@ struct CommentRow: View {
                 .foregroundStyle(annotation.type == "FreeText" ? annotation.fontColor.map { Color(cgColor: $0.cgColor) } ?? .primary
                                                                : Color(cgColor: annotation.color.cgColor))
             VStack(alignment: .leading, spacing: 2) {
-                Text("Page \((annotation.page.map { viewer.doc.pdf.index(for: $0) } ?? 0) + 1)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                if let number = viewer.doc.pdf.number(of: annotation.page) {
+                    Text("Page \(number)").font(.caption).foregroundStyle(.secondary)
+                }
                 TextField("Comment", text: $text, axis: .vertical)
                     .textFieldStyle(.plain)
                     .focused($editing)
@@ -1197,7 +1204,8 @@ struct CommentRow: View {
     }
 
     private func commit() {
-        if text != annotation.contents ?? "" { viewer.doc.setWords(text, of: annotation, name: "Edit Comment") }
+        // Off its page, another has taken its place, words and all.
+        if annotation.page != nil, text != annotation.contents ?? "" { viewer.doc.setWords(text, of: annotation, name: "Edit Comment") }
     }
 
     /// Commits the words as the typing ends or the row goes, and leaves settling to the next comment typed.

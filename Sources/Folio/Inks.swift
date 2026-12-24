@@ -75,8 +75,9 @@ extension Tool {
 extension PDFAnnotation {
     var hasWidth: Bool { ["Square", "Circle", "Line", "Ink"].contains(type ?? "") && !isRedaction }
 
-    /// Whether it shows its colour: not a redaction, a picture, or a stamp read from a file, which is a picture too.
-    var hasColor: Bool { type == "Stamp" ? (self as? SignatureAnnotation).map { $0.picture == nil } ?? false : !isRedaction }
+    /// Whether it shows its colour: not a redaction, a picture, or a stamp read from a file, which is a picture too. Nor a
+    /// kind of mark Folio doesn't make, such as a polygon: PDFKit has no drawing of its own for it, so it would vanish.
+    var hasColor: Bool { (self as? SignatureAnnotation).map { $0.picture == nil } ?? isComment }
 }
 
 extension Viewer {

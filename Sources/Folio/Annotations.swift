@@ -244,6 +244,10 @@ extension PDFAnnotation {
     var isComment: Bool {
         !isRedaction && ["Text", "FreeText", "Highlight", "Underline", "StrikeOut", "Square", "Circle", "Line", "Ink"].contains(type ?? "")
     }
+
+    /// Whether PDFKit draws it as the file it was read from does, whatever changes, until that drawing is taken off it, for
+    /// good. A stamp has no other, and it fills the box.
+    var isDrawnByFile: Bool { hasAppearanceStream && type != "Stamp" }
 }
 
 /// What a change to a mark can touch: its box, a line's ends and a drawing's strokes, all in page space, a text box's words and
@@ -348,9 +352,7 @@ extension PDFAnnotation {
             default:
                 (color, bounds) = (newValue.color, newValue.box)
             }
-            // PDFKit goes on drawing a mark read from a file as the file does, whatever changes, until that look is taken off
-            // it. A stamp has no other, and it fills the box.
-            if type != "Stamp" { removeValue(forAnnotationKey: .appearanceDictionary) }
+            if isDrawnByFile { removeValue(forAnnotationKey: .appearanceDictionary) }
         }
     }
 }
@@ -606,6 +608,26 @@ extension PDFPage {
         removeAnnotation(a)
         a.shouldDisplay = shown
     }
+
+    /// Puts a mark in the place of another, under those that lie over it, and tells the page view, which follows it there.
+    func swap(_ old: PDFAnnotation, for new: PDFAnnotation) {
+        let above = annotations.drop { $0 !== old }.dropFirst().filter(\.isMark)
+        drop(old)
+        addAnnotation(new)
+        for mark in above {
+            drop(mark)
+            addAnnotation(mark)
+        }
+        NotificationCenter.default.post(name: .markSwapped, object: old, userInfo: ["new": new])
+    }
+}
+
+/// What the document tells the page view, which holds on to its place.
+extension Notification.Name {
+    /// Another mark has taken the place of this one: see `PDFPage.swap`.
+    static let markSwapped = Notification.Name("markSwapped")
+    /// The pages of this PDF are about to change.
+    static let pagesChanging = Notification.Name("pagesChanging")
 }
 
 extension FolioDocument {
@@ -623,9 +645,16 @@ extension FolioDocument {
         change(name, quick: a.savesQuickly, do: { a[keyPath: key] = value }, undo: { a[keyPath: key] = old })
     }
 
+    /// A mark as its file draws it stays that way, for undo to put back: a copy has the new look, and takes its place. PDFKit's
+    /// quick way to save would leave the copy out.
     func set(_ look: Look, of a: PDFAnnotation, name: String) {
-        let old = a.look
-        change(name, quick: a.savesQuickly, do: { a.look = look }, undo: { a.look = old })
+        guard a.isDrawnByFile, let page = a.page else {
+            let old = a.look
+            return change(name, quick: a.savesQuickly, do: { a.look = look }, undo: { a.look = old })
+        }
+        let new = a.copy() as! PDFAnnotation
+        new.look = look
+        change(name, do: { page.swap(a, for: new) }, undo: { page.swap(new, for: a) })
     }
 
     /// Puts the text box in `font`, grown to hold its words in it.

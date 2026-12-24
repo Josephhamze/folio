@@ -301,6 +301,7 @@ final class FolioDocument: ReferenceFileDocument, @unchecked Sendable {
     }
 
     private func fill(_ list: [PDFPage], replacing: [PDFPage: PDFPage]) {
+        NotificationCenter.default.post(name: .pagesChanging, object: pdf)
         pin(replacing)
         while pdf.pageCount > 0 { pdf.removePage(at: pdf.pageCount - 1) }
         for page in list { pdf.insert(page, at: pdf.pageCount) }
@@ -335,7 +336,7 @@ final class FolioDocument: ReferenceFileDocument, @unchecked Sendable {
     func rotate(_ chosen: [PDFPage], by degrees: Int) {
         // PDFKit keeps the words of a text box upright as its page turns, so the box takes their shape again, around its
         // middle. One read from a file has the look the file gives it, which turns with the page.
-        let boxes = chosen.flatMap(\.annotations).filter { $0.type == "FreeText" && $0.value(forAnnotationKey: .appearanceDictionary) == nil }
+        let boxes = chosen.flatMap(\.annotations).filter { $0.type == "FreeText" && !$0.hasAppearanceStream }
         let turn = { (by: Int) in
             chosen.forEach { $0.rotation = ($0.rotation + by + 360) % 360 }
             for box in boxes where by % 180 != 0 {

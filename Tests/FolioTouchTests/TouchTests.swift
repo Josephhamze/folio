@@ -320,6 +320,34 @@ final class TouchTests: XCTestCase {
         }
     }
 
+    /// A mark read from a file changes in its place, under the one that lies over it, and undo puts it back: each way both
+    /// marks show, and are saved, which version 27's quick way to save would leave the changed one out of.
+    func testAMarkFromAFileChangesInItsPlace() throws {
+        let first = FolioDocument(pdf: makePDF([["Hi"]]))
+        first.add(shape(.rect, from: CGPoint(x: 100, y: 300), to: CGPoint(x: 200, y: 400), color: Ink.red), to: first.pages[0], name: "Add Shape")
+        first.add(shape(.line, from: CGPoint(x: 80, y: 350), to: CGPoint(x: 220, y: 350), color: Ink.black), to: first.pages[0], name: "Add Shape")
+        let (viewer, undo) = host(PDFDocument(data: try first.snapshot(contentType: .pdf))!), page = viewer.doc.pages[0], marks = page.annotations
+        viewer.markingUp = true
+        viewer.canvas.selected = marks[0]
+        let check = { (color: UIColor) in
+            XCTAssertEqual(shownMarks(viewer.canvas), 2)
+            XCTAssertTrue(viewer.mark === page.annotations.first)
+            let saved = PDFDocument(data: try viewer.doc.snapshot(contentType: .pdf))!.page(at: 0)!.annotations
+            for list in [page.annotations, saved] {
+                XCTAssertEqual(list.map(\.type), ["Square", "Line"])
+                for (a, b) in zip(try XCTUnwrap(list.first).color.shares, color.shares) { XCTAssertEqual(a, b, accuracy: 0.01) }
+            }
+        }
+        try check(Ink.red)
+        act(undo) { viewer.ink.color = Ink.blue }
+        try check(Ink.blue)
+        undo.undo()
+        XCTAssertEqual(page.annotations, marks)
+        try check(Ink.red)
+        undo.redo()
+        try check(Ink.blue)
+    }
+
     /// Bookmarks are saved: the first in a file, and those added, renamed and deleted among a file's own, which version 27
     /// would save as they came.
     func testBookmarksAreSaved() throws {
@@ -438,6 +466,46 @@ final class TouchTests: XCTestCase {
         XCTAssertIdentical(doc.pages[1], page)
         let text = await FolioDocument(pdf: makePDF([["Words"]])).reduceFileSize()
         XCTAssertNil(text)
+    }
+
+    /// Whatever comes and goes around it, the page in view stays, and the next takes the place of one that's deleted.
+    func testThePageInViewStaysAsPagesChange() {
+        let (viewer, undo) = host(makePDF((1...12).map { ["Page \($0)"] })), doc = viewer.doc, pages = doc.pages
+        let check = { (page: PDFPage, number: Int, line: UInt) in
+            RunLoop.main.run(until: Date() + 0.4)
+            XCTAssertEqual(viewer.canvas.page(for: CGPoint(x: viewer.canvas.bounds.midX, y: viewer.canvas.bounds.midY), nearest: true), page, line: line)
+            XCTAssertEqual(viewer.pageIndex, number - 1, line: line)
+        }
+        viewer.go(toPage: 5)
+        check(pages[4], 5, #line)
+        act(undo) { doc.delete([pages[4]]) }
+        check(pages[5], 5, #line)
+        undo.undo()
+        check(pages[5], 6, #line)
+        act(undo) { doc.insert([FolioDocument.blankPage(), FolioDocument.blankPage()], at: 0) }
+        check(pages[5], 8, #line)
+    }
+
+    /// A protected file's pages move to another PDF as its password changes, and back, and the page in view stays, whether the
+    /// window catches up at once or in its own time.
+    func testThePageInViewStaysAsThePasswordChanges() throws {
+        let data = try XCTUnwrap(makePDF((1...12).map { ["Page \($0)"] }).dataRepresentation(options: [PDFDocumentWriteOption.userPasswordOption: "a", .ownerPasswordOption: "a"]))
+        for wait in [0, 0.4] {
+            let pdf = try XCTUnwrap(PDFDocument(data: data))
+            XCTAssertTrue(pdf.unlock(withPassword: "a"))
+            let (viewer, undo) = host(pdf), doc = viewer.doc
+            viewer.go(toPage: 5)
+            RunLoop.main.run(until: Date() + 0.4)
+            for step in [{ act(undo) { doc.setPassword("b", restrictions: nil) } }, { undo.undo() }, { undo.redo() }] {
+                step()
+                if wait > 0 { RunLoop.main.run(until: Date() + wait) }
+                viewer.showPages()
+                RunLoop.main.run(until: Date() + 0.4)
+                XCTAssertEqual(viewer.canvas.document, doc.pdf)
+                XCTAssertEqual(viewer.canvas.page(for: CGPoint(x: viewer.canvas.bounds.midX, y: viewer.canvas.bounds.midY), nearest: true), doc.pages[4])
+                XCTAssertEqual(viewer.pageIndex, 4)
+            }
+        }
     }
 
     /// Find lists its matches in the panes, and one chosen shows on its page, with iPhone's panes out of the way.

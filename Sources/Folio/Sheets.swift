@@ -212,8 +212,6 @@ struct PasswordSheet: View {
     private func setChosen() { set(password.isEmpty ? nil : password, restricts ? restrictions : nil) }
 
     private func set(_ new: String?, _ restrictions: FolioDocument.Restrictions?) {
-        // A protected file's pages move to a new document, which would show its first page.
-        if viewer.doc.pdf.isEncrypted { viewer.resume = viewer.pageIndex }
         viewer.doc.setPassword(new, restrictions: restrictions)
         viewer.message = new == nil && restrictions == nil ? String(localized: "The password comes off once the file is saved")
             : String(localized: "The password goes on once the file is saved")

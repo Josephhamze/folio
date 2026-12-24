@@ -1,4 +1,5 @@
 import PDFKit
+import SwiftUI
 import UniformTypeIdentifiers
 import XCTest
 @testable import Folio
@@ -64,6 +65,47 @@ final class ViewerTests: XCTestCase {
         find("maize sold", in: viewer)
         find("", in: viewer)
         XCTAssertEqual(viewer.pane, .thumbnails)
+    }
+
+    /// Once a page has come or gone the list is of the pages there are, from the match at the page in view on, and it's drawn
+    /// before that too, when a match can be on a page that's gone.
+    func testMatchesFollowThePages() {
+        let doc = FolioDocument(pdf: makePDF([["apple one"], ["apple two"], ["pear"], ["apple three"]])), viewer = Viewer(doc: doc)
+        let windows = [viewer.canvas, NSHostingView(rootView: Matches(viewer: viewer))].map { view in
+            let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 700, height: 900), styleMask: .borderless, backing: .buffered, defer: false)
+            window.contentView = view
+            return window
+        }
+        defer { windows.forEach { $0.contentView = nil } }
+        let draw = { RunLoop.main.run(until: .now + 0.1) }, look = {
+            draw()
+            viewer.findAgain()
+            while doc.pdf.isFinding { RunLoop.main.run(until: .now + 0.01) }
+            draw()
+        }
+        viewer.canvas.document = doc.pdf
+        find("apple", in: viewer)
+        viewer.go(toPage: 2)
+        let first = doc.pages[0]
+        doc.delete([first])
+        look()
+        XCTAssertEqual(viewer.matches.map(\.pages), [[doc.pages[0]], [doc.pages[2]]])
+        // It stays on the page in view, whose match is the one in use.
+        XCTAssertEqual(viewer.canvas.currentPage, doc.pages[0])
+        XCTAssertEqual(viewer.matchLabel, "1 of 2")
+        doc.insert([first], at: 0)
+        look()
+        XCTAssertEqual(viewer.matches.map(\.pages), [0, 1, 3].map { [doc.pages[$0]] })
+        XCTAssertEqual(viewer.canvas.currentPage, doc.pages[1])
+        XCTAssertEqual(viewer.matchLabel, "2 of 3")
+        // Every page is another once the file is rewritten.
+        doc.pdf = makePDF([["apple"], ["pear"]])
+        viewer.canvas.document = doc.pdf
+        look()
+        XCTAssertEqual(viewer.matches.map(\.pages), [[doc.pages[0]]])
+        // Nothing has come or gone: nothing to look for.
+        viewer.findAgain()
+        XCTAssertFalse(doc.pdf.isFinding)
     }
 
     /// A PDF made on a Mac says 工 is the radical that looks the same, ⼯, and PDFKit tells the two apart.
@@ -317,6 +359,109 @@ final class ViewerTests: XCTestCase {
         XCTAssertTrue(viewer.canvas.begin(at: CGPoint(x: 122, y: 122), on: page))
         viewer.canvas.end(at: CGPoint(x: 122, y: 122))
         XCTAssertEqual(viewer.doc.revision, revision)
+    }
+
+    /// A page with words, and over them marks another app made and drew its own way: a see-through box, a line across it and a
+    /// polygon.
+    private func anotherAppsFile() -> Data {
+        let drawn = { (box: String, ink: String) in
+            "<< /Type /XObject /Subtype /Form /BBox [\(box)] /Resources << /ExtGState << /G << /ca 0.3 >> >> >> /Length \(ink.utf8.count) >>\nstream\n\(ink)\nendstream"
+        }, words = "BT /F 18 Tf 72 712 Td (TOTAL DUE 4471) Tj ET"
+        return written([
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F 5 0 R >> >> /Annots [6 0 R 7 0 R 8 0 R] >>",
+            "<< /Length \(words.utf8.count) >>\nstream\n\(words)\nendstream",
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+            "<< /Type /Annot /Subtype /Square /Rect [60 690 260 750] /C [1 1 0] /IC [1 1 0] /CA 0.3 /F 4 /AP << /N 9 0 R >> >>",
+            "<< /Type /Annot /Subtype /Line /Rect [50 710 270 730] /L [60 720 260 720] /C [0 0 1] /F 4 /AP << /N 10 0 R >> >>",
+            "<< /Type /Annot /Subtype /Polygon /Rect [100 300 200 400] /Vertices [105 305 195 305 150 395] /C [1 0 0] /F 4 /AP << /N 11 0 R >> >>",
+            drawn("0 0 200 60", "/G gs 1 1 0 rg 0 0 200 60 re f"),
+            drawn("0 0 220 20", "0 0 1 RG 10 10 m 210 10 l S"),
+            drawn("0 0 100 100", "1 0 0 RG 5 5 m 95 5 l 50 95 l s"),
+        ])
+    }
+
+    /// A mark another app drew shows a change to it, still under the marks that lie over it, and undo puts it back as that app
+    /// drew it. It stays selected all along.
+    func testUndoPutsAnotherAppsMarkBackAsItWas() throws {
+        let viewer = Viewer(doc: FolioDocument(pdf: PDFDocument(data: anotherAppsFile())!)), page = viewer.doc.pages[0], undo = manualUndo(viewer.doc)
+        let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 700, height: 900), styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = viewer.canvas
+        viewer.canvas.document = viewer.doc.pdf
+        viewer.canvas.layoutDocumentView()
+        let picture = { (page: PDFPage) in shown(page, dpi: 72)!.dataProvider!.data! as Data }, saved = {
+            picture(PDFDocument(data: try viewer.doc.snapshot(contentType: .pdf))!.page(at: 0)!)
+        }
+        let marks = page.annotations, box = marks[0], corner = CGPoint(x: 260, y: 750), before = picture(page), file = try saved()
+        let pull = { (stops: [CGPoint]) in
+            XCTAssertTrue(viewer.canvas.begin(at: corner, on: page))
+            stops.forEach { XCTAssertTrue(viewer.canvas.extend(to: $0)) }
+            viewer.canvas.end(at: stops.last ?? corner)
+        }
+        viewer.canvas.selected = box
+        // A press on its corner that goes nowhere, or there and back, leaves it alone.
+        pull([])
+        pull([CGPoint(x: 290, y: 760), corner])
+        XCTAssertEqual(viewer.doc.revision, 0)
+        XCTAssertEqual(page.annotations, marks)
+        XCTAssertEqual(picture(page), before)
+
+        act(undo) { pull([CGPoint(x: 290, y: 760), CGPoint(x: 300, y: 770)]) }
+        XCTAssertEqual(undo.undoActionName, "Resize")
+        let resized = page.annotations
+        XCTAssertEqual(resized.map(\.type), ["Square", "Line", "Polygon"])
+        XCTAssertEqual(resized[0].bounds, CGRect(x: 60, y: 690, width: 240, height: 80))
+        XCTAssertTrue(viewer.mark === resized[0])
+        act(undo) { viewer.ink.color = Ink.blue }
+        XCTAssertNotEqual(picture(page), before)
+        XCTAssertNotEqual(try saved(), file)
+        undo.undo()
+        XCTAssertEqual(viewer.mark?.bounds, CGRect(x: 60, y: 690, width: 240, height: 80))
+        undo.undo()
+        XCTAssertEqual(page.annotations, marks)
+        XCTAssertTrue(viewer.mark === box)
+        XCTAssertEqual(picture(page), before)
+        XCTAssertEqual(try saved(), file)
+        undo.redo()
+        XCTAssertEqual(page.annotations, resized)
+        XCTAssertTrue(viewer.mark === resized[0])
+        XCTAssertEqual(resized[0].bounds, CGRect(x: 60, y: 690, width: 240, height: 80))
+
+        // PDFKit has no drawing of its own for a polygon: in another colour it would vanish.
+        viewer.canvas.selected = marks[2]
+        XCTAssertFalse(viewer.hasColor)
+    }
+
+    /// A text box read from a file takes other words, and another colour while they're typed, in the one box there is.
+    func testAFilesTextBoxTakesOtherWords() throws {
+        let first = FolioDocument(pdf: makePDF([[]])), words = textBox(at: CGPoint(x: 100, y: 600), on: first.pages[0])
+        words.look = words.look.holding("Draft")
+        first.pages[0].addAnnotation(words)
+        let viewer = Viewer(doc: FolioDocument(pdf: PDFDocument(data: try first.snapshot(contentType: .pdf))!)), page = viewer.doc.pages[0]
+        let undo = manualUndo(viewer.doc), box = page.annotations[0]
+        viewer.canvas.document = viewer.doc.pdf
+        viewer.canvas.selected = box
+        viewer.canvas.edit(box, on: page)
+        act(undo) { viewer.ink.color = Ink.blue }
+        viewer.canvas.editor!.field.string = "Final"
+        act(undo) { viewer.canvas.finishEditing() }
+        XCTAssertEqual(page.annotations.map(\.contents), ["Final"])
+        XCTAssertTrue(viewer.mark === page.annotations[0])
+        XCTAssertNil(viewer.typing)
+        for (a, b) in zip(try XCTUnwrap(viewer.mark?.fontColor).shares, Ink.blue.shares) { XCTAssertEqual(a, b, accuracy: 0.001) }
+        undo.undo()
+        XCTAssertEqual(page.annotations.map(\.contents), ["Draft"])
+        undo.undo()
+        XCTAssertEqual(page.annotations, [box])
+        // By words alone, the first thing done to it.
+        viewer.canvas.edit(box, on: page)
+        viewer.canvas.editor!.field.string = "Signed"
+        act(undo) { viewer.canvas.finishEditing() }
+        XCTAssertEqual(page.annotations.map(\.contents), ["Signed"])
+        XCTAssertTrue(viewer.mark === page.annotations[0])
+        undo.undo()
+        XCTAssertTrue(viewer.mark === box && page.annotations == [box])
     }
 
     /// Each tool draws in a colour and thickness of its own, which every window shares.
@@ -749,6 +894,63 @@ final class ViewerTests: XCTestCase {
     }
 
     /// Applying redactions puts the pages back, and stays on the page in view.
+    /// Whatever comes, goes or moves around it, the page in view stays, and the next takes the place of one that's deleted.
+    func testThePageInViewStaysAsPagesChange() throws {
+        let doc = FolioDocument(pdf: makePDF((1...12).map { ["Page \($0)"] })), viewer = Viewer(doc: doc), undo = manualUndo(doc), pages = doc.pages
+        let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 700, height: 800), styleMask: .borderless, backing: .buffered, defer: false)
+        window.contentView = viewer.canvas
+        viewer.showPages()
+        viewer.go(toPage: 5)
+        let check = { (page: PDFPage, number: Int, line: UInt) in
+            RunLoop.main.run(until: .now + 0.1)
+            XCTAssertEqual(viewer.canvas.page(for: CGPoint(x: 350, y: 400), nearest: true), page, line: line)
+            XCTAssertEqual(viewer.pageIndex, number - 1, line: line)
+        }
+        check(pages[4], 5, #line)
+        act(undo) { doc.delete([pages[4]]) }
+        check(pages[5], 5, #line)
+        undo.undo()
+        check(pages[5], 6, #line)
+        act(undo) { doc.delete([pages[0], pages[11]]) }
+        check(pages[5], 5, #line)
+        undo.undo()
+        act(undo) { doc.insert([FolioDocument.blankPage()], at: 2) }
+        check(pages[5], 7, #line)
+        act(undo) { doc.move([pages[1]], to: 13) }
+        check(pages[5], 6, #line)
+        // The file rewritten, as when it's made smaller, and back.
+        let old = doc.pdf, new = makePDF((1...13).map { ["Smaller \($0)"] })
+        for pdf in [new, old] {
+            doc.pdf = pdf
+            viewer.showPages()
+            check(doc.pages[5], 6, #line)
+        }
+    }
+
+    /// A protected file's pages move to another PDF as its password changes, and back, and the page in view stays, whether the
+    /// window catches up at once or in its own time.
+    func testThePageInViewStaysAsThePasswordChanges() throws {
+        let data = try XCTUnwrap(makePDF((1...12).map { ["Page \($0)"] }).dataRepresentation(options: [PDFDocumentWriteOption.userPasswordOption: "a", .ownerPasswordOption: "a"]))
+        for wait in [0, 0.1] {
+            let doc = FolioDocument(pdf: try XCTUnwrap(PDFDocument(data: data))), viewer = Viewer(doc: doc), undo = manualUndo(doc)
+            XCTAssertTrue(doc.unlock("a"))
+            let window = NSWindow(contentRect: CGRect(x: -4000, y: -4000, width: 700, height: 800), styleMask: .borderless, backing: .buffered, defer: false)
+            window.contentView = viewer.canvas
+            viewer.showPages()
+            viewer.go(toPage: 5)
+            RunLoop.main.run(until: .now + 0.1)
+            for step in [{ act(undo) { doc.setPassword("b", restrictions: nil) } }, { undo.undo() }, { undo.redo() }] {
+                step()
+                if wait > 0 { RunLoop.main.run(until: .now + wait) }
+                viewer.showPages()
+                RunLoop.main.run(until: .now + 0.1)
+                XCTAssertEqual(viewer.canvas.document, doc.pdf)
+                XCTAssertEqual(viewer.canvas.page(for: CGPoint(x: 350, y: 400), nearest: true), doc.pages[4])
+                XCTAssertEqual(viewer.pageIndex, 4)
+            }
+        }
+    }
+
     func testApplyRedactionsStaysOnThePage() {
         let viewer = Viewer(doc: FolioDocument(pdf: makePDF([["A"], ["B"], ["C"]]))), page = viewer.doc.pages[1]
         viewer.canvas.document = viewer.doc.pdf
@@ -756,6 +958,7 @@ final class ViewerTests: XCTestCase {
         page.addAnnotation(shape(.redact, from: CGPoint(x: 72, y: 700), to: CGPoint(x: 120, y: 730), color: .red))
         viewer.applyRedactions()
         for _ in 0..<600 where viewer.busy != nil { RunLoop.main.run(until: Date() + 0.05) }
+        RunLoop.main.run(until: .now + 0.05)
         XCTAssertNotEqual(viewer.doc.pages[1], page)
         XCTAssertEqual(viewer.canvas.currentPage, viewer.doc.pages[1])
     }
