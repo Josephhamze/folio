@@ -79,6 +79,17 @@ final class ViewerTests: XCTestCase {
         XCTAssertEqual(viewer.matches.count, 1)
     }
 
+    /// The Mac's sidebar numbers pages by where they are, not by where they came from.
+    func testThumbnailsNumberPagesByPlace() {
+        let doc = FolioDocument(pdf: makePDF([["A"], ["B"], ["C"]]))
+        _ = PDFPage.numberedByPlace
+        doc.move([doc.pages[2]], to: 0)
+        doc.insert(FolioDocument(pdf: makePDF([["D"], ["E"]])).pages + [FolioDocument.blankPage()], at: 1)
+        XCTAssertEqual(doc.pages.map(\.label), ["1", "2", "3", "4", "5", "6"])
+        doc.delete([doc.pages[0]])
+        XCTAssertEqual(doc.pages.map(\.label), ["1", "2", "3", "4", "5"])
+    }
+
     func testTargetPagesFollowTheMode() {
         let viewer = Viewer(doc: FolioDocument(pdf: makePDF([["A"], ["B"], ["C"]])))
         viewer.canvas.document = viewer.doc.pdf

@@ -988,6 +988,7 @@ struct Thumbnails: NSViewRepresentable {
     let canvas: Canvas
 
     func makeNSView(context: Context) -> PDFThumbnailView {
+        _ = PDFPage.numberedByPlace
         let view = PDFThumbnailView()
         view.pdfView = canvas
         view.thumbnailSize = CGSize(width: 120, height: 160)
@@ -996,6 +997,22 @@ struct Thumbnails: NSViewRepresentable {
     }
 
     func updateNSView(_ view: PDFThumbnailView, context: Context) {}
+}
+
+extension PDFPage {
+    /// Has PDFKit number a page under its thumbnail by where it is. One moved, inserted, combined or made again keeps the number
+    /// it had in the file it's from until the document is reopened. A label the file gives it, such as iv, stays. (A subclass
+    /// with a label of its own would have to be asked for everywhere a page is read or made.)
+    static let numberedByPlace: Void = {
+        let selector = #selector(getter: PDFPage.label), method = class_getInstanceMethod(PDFPage.self, selector)!
+        let own = unsafeBitCast(method_getImplementation(method), to: (@convention(c) (PDFPage, Selector) -> NSString?).self)
+        let byPlace: @convention(block) (PDFPage) -> NSString? = { page in
+            let label = own(page, selector)
+            guard let document = page.document, label == nil || label as String? == page.pageRef.map({ "\($0.pageNumber)" }) else { return label }
+            return "\(document.index(for: page) + 1)" as NSString
+        }
+        method_setImplementation(method, imp_implementationWithBlock(byPlace))
+    }()
 }
 #else
 struct Thumbnails: UIViewRepresentable {
