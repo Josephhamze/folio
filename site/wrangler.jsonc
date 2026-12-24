@@ -1,0 +1,10 @@
+{
+	// Folio's website: pages and pictures only, made by build.mjs, with no code of its own running on Cloudflare.
+	"name": "folio",
+	"compatibility_date": "2026-12-03",
+	"workers_dev": false,
+	"preview_urls": false,
+	"routes": [{ "pattern": "folio.alpha-pms.com", "custom_domain": true }],
+	"build": { "command": "node build.mjs" },
+	"assets": { "directory": "./dist", "not_found_handling": "404-page" }
+}
