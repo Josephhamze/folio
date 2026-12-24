@@ -67,7 +67,7 @@ This builds and signs `build/Folio.app`, then opens it. To keep Folio, copy `bui
 
 - `swift test` runs the tests.
 - `./build.sh` builds the app without opening it. It signs the app with your Apple Development certificate if you have one, and ad hoc if you don't.
-- `./build.sh dmg` makes `build/Folio.dmg` for a release, signed with your Developer ID and notarised. It needs a notarytool keychain profile named `notary`. Finder lays out the dmg's window, so macOS asks once to let your terminal control Finder.
+- `./build.sh dmg` makes `build/Folio.dmg` for a release, signed with your Developer ID and notarised. It needs a notarytool keychain profile named `notary`, or an App Store Connect API key. `icon/dmg.DS_Store` is the layout of the dmg's window.
 - `./build.sh ios` builds the iPhone and iPad app and runs it in the simulator, on an iPhone 17 Pro. It needs XcodeGen: `brew install xcodegen`.
 - `./build.sh ios-test` runs the iOS tests, on an iPhone 17 Pro and an iPad Pro 13-inch simulator. Give it a test's name to run only that one, such as `./build.sh ios-test FolioTouchTests`.
 - GitHub runs the Mac and iOS tests on every push, and keeps the iOS tests' screenshots with each run.

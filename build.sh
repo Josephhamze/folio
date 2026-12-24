@@ -3,8 +3,8 @@
 # Signs with your Apple Development certificate, so macOS knows it as the same app across rebuilds; without one it signs
 # ad-hoc.
 # "./build.sh dmg" builds build/Folio.dmg to publish instead: signed with your Developer ID, notarised and stapled. It
-# needs a notarytool keychain profile named "notary" (or $NOTARY), made once with `xcrun notarytool store-credentials`.
-# Finder lays out the dmg's window, so macOS asks once to let your terminal control Finder.
+# needs a notarytool keychain profile named "notary" (or $NOTARY), made once with `xcrun notarytool store-credentials`, or
+# the App Store Connect API key ios-release takes, in $ASC_KEY_PATH, $ASC_KEY_ID and $ASC_ISSUER_ID.
 # "./build.sh ios" builds the iPhone and iPad app instead, with XcodeGen (brew install xcodegen), and runs it in the
 # simulator on an iPhone 17 Pro. "./build.sh ios-test" runs its tests on an iPhone 17 Pro and an iPad Pro 13-inch, or
 # only the tests named after it, such as FolioTouchTests or FolioUITests/ScreenshotTests/testMarkUpByTouch, and
@@ -123,10 +123,15 @@ cp -R Localization/*.lproj "$APP/Contents/Resources/"
 if [ "$1" = dmg ]; then
 	ID=$(security find-identity -v -p codesigning | sed -n 's/.*"\(Developer ID Application[^"]*\)".*/\1/p' | head -1)
 	[ -n "$ID" ] || { echo "A dmg needs a Developer ID Application certificate"; exit 1; }
+	if [ -n "$ASC_KEY_ID" ]; then
+		set -- --key "$ASC_KEY_PATH" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID"
+	else
+		set -- --keychain-profile "${NOTARY:-notary}"
+	fi
 	codesign --force --options runtime --timestamp --sign "$ID" "$APP"
 	# The app is notarised and stapled on its own too, so it opens offline once it's copied out of the dmg.
 	ditto -c -k --keepParent "$APP" build/Folio.zip
-	xcrun notarytool submit build/Folio.zip --keychain-profile "${NOTARY:-notary}" --wait
+	xcrun notarytool submit build/Folio.zip "$@" --wait
 	xcrun stapler staple "$APP"
 	STAGE=$(mktemp -d)
 	cp -R "$APP" "$STAGE"
@@ -136,37 +141,16 @@ if [ "$1" = dmg ]; then
 	cp icon/Folio.icns "$STAGE/.VolumeIcon.icns"
 	rm -f build/Folio-rw.dmg build/Folio.dmg
 	diskutil image create from "$STAGE" build/Folio-rw.dmg --format RAW --volumeName Folio
-	MOUNT=$(diskutil image attach build/Folio-rw.dmg | grep -o '/Volumes/.*')
+	MOUNT=$(diskutil image attach --nobrowse build/Folio-rw.dmg | grep -o '/Volumes/.*')
 	SetFile -a C "$MOUNT"
-	# Finder lays out the window, on icon/dmg.png's arrow, and saves it in the volume's .DS_Store when it ejects it.
-	# The window's 432 points tall: a 32-point title bar over the background's top 400.
-	osascript - "$(basename "$MOUNT")" <<-'EOF'
-		on run {volumeName}
-			tell application "Finder" to tell disk volumeName
-				open
-				tell container window
-					set current view to icon view
-					set toolbar visible to false
-					set statusbar visible to false
-					set pathbar visible to false
-					set bounds to {400, 240, 1040, 672}
-				end tell
-				set opts to icon view options of container window
-				set arrangement of opts to not arranged
-				set icon size of opts to 128
-				set background picture of opts to file ".background:dmg.png"
-				set position of item "Folio.app" to {160, 160}
-				set position of item "Applications" to {480, 160}
-				set extension hidden of item "Folio.app" to true
-				close
-				eject
-			end tell
-		end run
-	EOF
+	# The window as Finder laid it out for 1.1, the icons on icon/dmg.png's arrow: Finder itself won't with the screen locked.
+	# Its picture is found by the volume's name, so that stays Folio. An image made from a folder leaves this file out.
+	cp icon/dmg.DS_Store "$MOUNT/.DS_Store"
+	diskutil eject "$MOUNT"
 	diskutil image create from build/Folio-rw.dmg build/Folio.dmg
 	rm -rf "$STAGE" build/Folio.zip build/Folio-rw.dmg
 	codesign --sign "$ID" --timestamp build/Folio.dmg
-	xcrun notarytool submit build/Folio.dmg --keychain-profile "${NOTARY:-notary}" --wait
+	xcrun notarytool submit build/Folio.dmg "$@" --wait
 	xcrun stapler staple build/Folio.dmg
 	echo "Built build/Folio.dmg, signed with $ID and notarised"
 	exit
