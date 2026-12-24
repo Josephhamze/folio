@@ -76,8 +76,17 @@ final class Gestures: NSObject, UIGestureRecognizerDelegate {
         canvas.panned(pan.state == .began ? .changed : pan.state, at: pan.location(in: canvas))
     }
 
+    /// While a gesture of PDFKit's waits for a second tap, a third of a second, the pan that saw the first takes no new touch.
+    /// Once a tap has made a dot or picked a mark none has to wait, or the stroke after an i's dot would be lost, and a quick
+    /// pull on the mark: turned off, a gesture gives up.
     @objc func touched(_ tap: UITapGestureRecognizer) {
         canvas.tapped(at: tap.location(in: canvas))
+        guard canvas.viewer.tool == .pen || canvas.selected != nil else { return }
+        for other in (canvas.gestureRecognizers ?? []) + (canvas.documentView?.gestureRecognizers ?? [])
+        where (other as? UITapGestureRecognizer)?.numberOfTapsRequired == 2 || other.name == "UITextInteractionNameTapAndAHalf" {
+            other.isEnabled = false
+            other.isEnabled = true
+        }
     }
 
     /// A finger landing on the navigation bar ends the typing before what it touched acts: Back closes the document before the

@@ -483,6 +483,17 @@ final class ScreenshotTests: XCTestCase {
         XCTAssertFalse(photos.firstMatch.waitForExistence(timeout: 5), app.debugDescription)
     }
 
+    /// The pen draws the stroke that comes straight after a dot, as in an i: undo takes the stroke back, then the dot.
+    func testAStrokeStraightAfterADot() {
+        create("Create Document")
+        choose("Pen")
+        point(100, 300).tap()
+        drag(point(100, 320), point(200, 400))
+        shot("dot and stroke")
+        undo.tap()
+        XCTAssertTrue(undo.isEnabled)
+    }
+
     /// Makes a document with a button of the launch screen, `choosing` answering Photos' picker, until it opens. An iOS 26
     /// simulator can save the new file yet fail to find it as it opens it ("Could not resolve bookmark", then "Unable to
     /// Import Document"), so Folio launches again and makes another.

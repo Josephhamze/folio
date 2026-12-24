@@ -57,6 +57,7 @@ FIXED
 • Signatures, stamps and typed words sit upright on turned pages.
 • Links on pages inserted from another file lead where they should.
 • Folio stays on your page when pages are added, moved or deleted.
+• The pen keeps a stroke drawn straight after a dot, as in an i.
 • A document's name can be read in dark mode.
 • Find finds Chinese words in PDFs made on a Mac or iPhone.
 
@@ -133,6 +134,7 @@ CORRIGÉ
 • Signatures, tampons et mots saisis restent droits sur les pages tournées.
 • Les liens des pages insérées d’un autre fichier mènent au bon endroit.
 • Folio reste sur la page affichée quand vous ajoutez, déplacez ou supprimez des pages.
+• Le stylo garde le trait tracé juste après un point, comme pour un i.
 • Le nom du document se lit en mode sombre.
 • Rechercher trouve les mots chinois des PDF créés sur Mac ou iPhone.
 
@@ -209,6 +211,7 @@ Folio est gratuit et open source, et il existe aussi sur Mac.
 • 在旋转过的页面上，签名、印章和输入的文字保持正向。
 • 从其他文件插入的页面，链接会跳转到正确的位置。
 • 添加、移动或删除页面后，仍停留在当前页面。
+• 用画笔点一下后立刻接着写，笔画不再丢失。
 • 深色模式下可以看清文稿名称。
 • 在 Mac 或 iPhone 上生成的 PDF 里，“查找”能找到“工具”“日期”等常用词。
 
