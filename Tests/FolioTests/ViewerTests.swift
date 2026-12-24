@@ -361,21 +361,19 @@ final class ViewerTests: XCTestCase {
         XCTAssertEqual(viewer.doc.revision, revision)
     }
 
-    /// A page with words, and over them marks another app made and drew its own way: a see-through box, a line across it and a
-    /// polygon.
+    /// A page with marks another app made and drew its own way: a see-through box, a line across it and a polygon. It has no
+    /// words: PDFKit draws a file's a little differently once it has written the file whole.
     private func anotherAppsFile() -> Data {
         let drawn = { (box: String, ink: String) in
             "<< /Type /XObject /Subtype /Form /BBox [\(box)] /Resources << /ExtGState << /G << /ca 0.3 >> >> >> /Length \(ink.utf8.count) >>\nstream\n\(ink)\nendstream"
-        }, words = "BT /F 18 Tf 72 712 Td (TOTAL DUE 4471) Tj ET"
+        }
         return written([
             "<< /Type /Catalog /Pages 2 0 R >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F 5 0 R >> >> /Annots [6 0 R 7 0 R 8 0 R] >>",
-            "<< /Length \(words.utf8.count) >>\nstream\n\(words)\nendstream",
-            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-            "<< /Type /Annot /Subtype /Square /Rect [60 690 260 750] /C [1 1 0] /IC [1 1 0] /CA 0.3 /F 4 /AP << /N 9 0 R >> >>",
-            "<< /Type /Annot /Subtype /Line /Rect [50 710 270 730] /L [60 720 260 720] /C [0 0 1] /F 4 /AP << /N 10 0 R >> >>",
-            "<< /Type /Annot /Subtype /Polygon /Rect [100 300 200 400] /Vertices [105 305 195 305 150 395] /C [1 0 0] /F 4 /AP << /N 11 0 R >> >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [4 0 R 5 0 R 6 0 R] >>",
+            "<< /Type /Annot /Subtype /Square /Rect [60 690 260 750] /C [1 1 0] /IC [1 1 0] /CA 0.3 /F 4 /AP << /N 7 0 R >> >>",
+            "<< /Type /Annot /Subtype /Line /Rect [50 710 270 730] /L [60 720 260 720] /C [0 0 1] /F 4 /AP << /N 8 0 R >> >>",
+            "<< /Type /Annot /Subtype /Polygon /Rect [100 300 200 400] /Vertices [105 305 195 305 150 395] /C [1 0 0] /F 4 /AP << /N 9 0 R >> >>",
             drawn("0 0 200 60", "/G gs 1 1 0 rg 0 0 200 60 re f"),
             drawn("0 0 220 20", "0 0 1 RG 10 10 m 210 10 l S"),
             drawn("0 0 100 100", "1 0 0 RG 5 5 m 95 5 l 50 95 l s"),
