@@ -20,7 +20,7 @@ export default {
       signed: ['Signed:', 'The signature of Maria Santos'], date: ['Date:', '12/24/2026'], stamp: 'The garden’s round blue stamp',
     },
     window: ['Opens a PDF where it lives', 'Folio works on the file in the folder you keep it in, on your device or in iCloud Drive, and saves it back there. No import, no upload. It’s built on Apple’s own PDF engine, the one behind Preview, with Apple’s own controls.', 'Folio with a plot agreement open, filled in, signed and stamped'],
-    sign: ['Sign once, then just tap', 'Draw your signature, type it, or take it from a photo. Folio keeps it on your device and places it where you tap, sharp at any size. Add to Every Page puts your initials on a whole contract at once.', 'Folio’s signature pad on iPhone, with a name typed in script'],
+    sign: ['Sign once, then just tap', 'Draw your signature, type it, or take it from a photo. Folio keeps it on your device and places it where you tap. Drawn or typed, it stays sharp at any size. Add to Every Page puts your initials on a whole contract at once.', 'Folio’s signature pad on iPhone, with a name typed in script'],
     stamp: ['Your company’s stamp too', 'Photograph a stamp on white paper. Folio lifts the ink off the paper, keeps its colour, and places it like the rubber one.'],
     scan: ['Paper in, searchable PDF out', 'Hold your iPhone or iPad over a page. Folio finds the edges, takes the picture once you’re still, straightens the page to its true shape and clears the shadows. It reads the words too, so you can search, select and copy them. On the Mac, your iPhone scans straight into the file.'],
     redact: ['Redacted means gone', 'Draw a box over what must go, then choose Apply Redactions. Folio makes the page again with black in its place, and the words under it leave the file.', ['The deposit of ', ' was paid by ', ' on 24 December.'], 'Select that line and copy it: there’s nothing under the black here either.', 'blacked out'],
@@ -56,11 +56,11 @@ export default {
         ['How do I move, resize or delete a mark?', 'Pick Select, then the mark. Drag it to move it, pull a corner to resize it, and use the colour button for its colour and thickness. The trash button, or the Delete key, removes it. Everything can be undone.'],
         ['How do I change the font or size of what I typed?', 'Folio takes them from the nearest text on the page. Pull a corner of the text box to make the words larger or smaller. On the Mac, ⌘T opens the fonts.'],
         ['Can I change words already in the PDF?', 'Yes, with Edit Text: Folio covers the line and types yours over it. The old words stay in the file underneath. To take words out for good, use Redact, then Apply Redactions.'],
-        ['Can others move or delete my marks?', 'Yes, in most PDF apps. Tools › Flatten Marks makes marks and filled-in fields part of the page, so nobody can. Keep a copy first if you may want to change them later.'],
+        ['Can others move or delete my marks?', 'Yes, in most PDF apps. Tools › Flatten Marks makes marks and filled-in fields part of the page, so nobody can. Notes stay as they are. Keep a copy first if you may want to change them later.'],
       ]],
       ['Saving, sending and scans', [
         ['When is my file saved?', 'On iPhone and iPad, as you work. On the Mac, when you press ⌘S; closing a file with unsaved changes asks first.'],
-        ['The file is too big to send', 'Tools › Reduce File Size makes a scan’s pictures lighter, and says how much it saved. Save a copy first if you need the full quality too.'],
+        ['The file is too big to send', 'Tools › Reduce File Size makes a scan’s pictures lighter, and shows the size before and after. Save a copy first if you need the full quality too.'],
         ['Can I search a scan?', 'Tools › Recognize Text reads the pages on your device, in English, French, Chinese and many other languages. Then Find finds the words, and you can select and copy them.'],
       ]],
       ['The app', [
@@ -69,7 +69,7 @@ export default {
         ['Why isn’t Folio in my App Store?', 'Folio isn’t on the App Store yet in the European Union, mainland China, Russia or Belarus. The Mac version downloads from this site in every country.'],
       ]],
     ],
-    keys: ['Keys', [['V', 'Select'], ['H', 'Highlight'], ['T', 'Text Box'], ['S', 'Sign'], ['C', 'Stamp'], ['D', 'Date'], ['X', 'Redact'], ['⌘F', 'Find'], ['⌘D', 'Add Bookmark'], ['⌥⌘O', 'Organize Pages'], ['⌘[ ⌘]', 'Back and Forward'], ['⌘T', 'Fonts']], 'On the Mac, and on an iPad with a keyboard for those with ⌘, except ⌘T.'],
+    keys: ['Keys', [['V', 'Select'], ['H', 'Highlight'], ['T', 'Text Box'], ['S', 'Sign'], ['C', 'Stamp'], ['D', 'Date'], ['X', 'Redact'], ['⌘F', 'Find'], ['⌘D', 'Add Bookmark'], ['⌥⌘O', 'Organize Pages'], ['⌘[ ⌘]', 'Back and Forward'], ['⌘T', 'Fonts']], 'On the Mac. Those with ⌘ also work on an iPad with a keyboard, except ⌘T.'],
   },
 
   policy: {

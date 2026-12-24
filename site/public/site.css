@@ -186,7 +186,8 @@ details p { padding-bottom: 16px; color: var(--text-2); }
 details::details-content { height: 0; overflow: clip; transition: height .32s var(--ease), content-visibility .32s allow-discrete; }
 details[open]::details-content { height: auto; }
 .keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 24px; margin-top: 18px; list-style: none; }
-kbd { display: inline-block; min-width: 30px; margin-inline-end: 8px; padding: 1px 7px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); font: 500 14px/1.6 var(--font); text-align: center; white-space: nowrap; }
+.keys li { display: flex; gap: 10px; align-items: baseline; }
+kbd { flex: none; min-width: 30px; padding: 1px 7px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--surface); font: 500 14px/1.6 var(--font); text-align: center; white-space: nowrap; }
 
 .narrow { display: none; }
 

@@ -49,7 +49,7 @@ French and Chinese have a listing of their own below, with the same words. Their
 • Find lists every match with the words around it. Tap one to go to it.
 • Dark Pages shows pages light on dark, for reading at night.
 • Add bookmarks of your own.
-• Flatten Marks makes marks and filled-in fields part of the page, so nobody can move or remove them.
+• Flatten Marks makes marks and filled-in fields part of the page, so nobody can move or remove them. Notes stay as they are.
 • Reduce File Size makes a heavy scan light enough to send.
 
 FIXED
@@ -112,25 +112,25 @@ Folio is free and open source, and there's a version for the Mac as well.
 
 ## The listing in French
 
-- **Name:** Folio : annoter, signer un PDF
+- **Name:** Folio : annoter, signer un PDF
 - **Subtitle:** Numériser, remplir, caviarder
-- **Promotional text:** Numérisez du papier en PDF où l'on peut chercher, puis annotez, signez et remplissez au doigt ou à l'Apple Pencil. Sans compte, sans suivi et sans abonnement.
+- **Promotional text:** Transformez vos papiers en PDF où chercher du texte, puis annotez, signez et remplissez-les au doigt ou à l’Apple Pencil. Sans compte, sans suivi et sans abonnement.
 - **Keywords:** signature,éditeur,lecteur,document,scanner,scan,formulaire,tampon,contrat,surligner,notes,stylet
 
 ### What's New in 1.2, in French
 
 • Tirez une annotation par un coin pour changer sa taille, et changez sa couleur ou son épaisseur quand vous voulez. Chaque outil garde les siennes pour la fois suivante.
 • Les zones de texte prennent plusieurs lignes, et le stylo trace des courbes lisses.
-• Rechercher donne la liste des résultats, chacun avec les mots qui l'entourent. Touchez-en un pour y aller.
+• Rechercher donne la liste des résultats, chacun avec les mots qui l’entourent. Touchez-en un pour y aller.
 • Pages sombres affiche le texte clair sur fond sombre, pour lire le soir.
 • Ajoutez vos propres signets.
-• Aplatir les annotations les intègre à la page, avec les champs remplis : personne ne peut plus les déplacer ni les retirer.
-• Réduire la taille du fichier rend une numérisation lourde assez légère pour l'envoyer.
+• Aplatir les annotations les intègre à la page, avec les champs remplis : personne ne peut plus les déplacer ni les retirer. Les notes restent telles quelles.
+• Réduire la taille du fichier rend une numérisation lourde assez légère pour l’envoyer.
 
 CORRIGÉ
 • Les mots saisis gardent leur police, et les traits leur épaisseur, une fois enregistrés sous iOS 27.
 • Signatures, tampons et mots saisis restent droits sur les pages tournées.
-• Les liens des pages insérées d'un autre fichier mènent au bon endroit.
+• Les liens des pages insérées d’un autre fichier mènent au bon endroit.
 • Le nom du document se lit en mode sombre.
 • Rechercher trouve les mots chinois des PDF créés sur Mac ou iPhone.
 
@@ -139,48 +139,51 @@ CORRIGÉ
 Folio est un éditeur de PDF pour iPhone et iPad. Sans compte, sans abonnement, sans publicité.
 
 UN TEXTE ASSORTI
-• Touchez la page avec l'outil Zone de texte et écrivez. Vos mots prennent la police, la taille et la couleur du texte voisin : on les croirait écrits avec le document.
-• L'outil Date écrit la date du jour à côté de la ligne touchée, dans sa police.
-• Corrigez une ligne en écrivant par-dessus, et remplissez les champs d'un formulaire.
+• Touchez la page avec l’outil Zone de texte et écrivez. Vos mots prennent la police, la taille et la couleur du texte voisin : on les croirait écrits avec le document.
+• L’outil Date écrit la date du jour à côté de la ligne touchée, dans sa police.
+• Corrigez une ligne en écrivant par-dessus, et remplissez les champs d’un formulaire.
 
 SIGNER ET TAMPONNER
-• Touchez Signer, au bas de chaque document, puis l'endroit où va votre signature. Dessinez ou saisissez une seule fois votre signature et vos initiales, ou prenez-les d'une photo.
+• Touchez Signer, au bas de chaque document, puis l’endroit où va votre signature. Dessinez ou saisissez une seule fois votre signature et vos initiales, ou récupérez-les sur une photo.
 • Dessinées ou saisies, elles sont enregistrées en tracés vectoriels, nets à toutes les tailles et dans les autres apps.
-• Photographiez le tampon de votre entreprise sur du papier blanc : l'outil Tampon le pose comme un vrai, dans sa couleur.
-• Ajouter à toutes les pages met d'un coup vos initiales sur chaque page d'un contrat.
-• Aplatir les annotations les intègre à la page : personne ne peut plus les déplacer ni les retirer.
+• Photographiez le tampon de votre entreprise sur du papier blanc : l’outil Tampon le pose comme un vrai, dans sa couleur.
+• Ajouter à toutes les pages met d’un coup vos initiales sur chaque page d’un contrat, ou le tampon sur chaque page d’une facture.
+• Aplatir les annotations les intègre à la page : personne ne peut plus les déplacer ni les retirer.
 
 ANNOTER
-• Surlignez, soulignez et barrez du texte au doigt ou à l'Apple Pencil.
+• Surlignez, soulignez et barrez du texte au doigt ou à l’Apple Pencil.
 • Ajoutez des notes, des zones de texte, des rectangles, des ovales, des lignes, des flèches et des traits à main levée, dans toutes les couleurs et cinq épaisseurs.
 • Touchez une annotation pour la déplacer, tirez un coin pour changer sa taille, changez sa couleur ou supprimez-la. Tout peut être annulé.
 
 NUMÉRISER
-• Numériser un document fait un PDF d'une feuille de papier. Folio en trouve les bords, la prend jusqu'à 12 mégapixels dès que vous ne bougez plus, et lui rend sa vraie forme.
-• Un papier blanc même à l'ombre, un texte net et foncé : en couleur, en niveaux de gris, en noir et blanc, ou la photo telle quelle.
-• Folio lit les mots sur votre appareil, en français, en anglais, en chinois et dans bien d'autres langues : vous pouvez les rechercher et les copier. Reconnaître le texte fait de même pour une numérisation reçue.
-• Réduire la taille du fichier rend une numérisation lourde assez légère pour partir en données mobiles.
+• Numériser un document fait un PDF d’une feuille de papier. Folio en trouve les bords, la photographie, jusqu’à 12 mégapixels, dès que vous ne bougez plus, et lui rend sa vraie forme.
+• Un papier blanc même à l’ombre, un texte net et foncé : en couleur, en niveaux de gris, en noir et blanc, ou la photo telle quelle.
+• Folio lit les mots sur votre appareil, en français, en anglais, en chinois et dans bien d’autres langues : vous pouvez les rechercher et les copier. Reconnaître le texte fait de même pour une numérisation reçue.
+• Réduire la taille du fichier rend une numérisation lourde assez légère pour être envoyée en données mobiles.
 
 PAGES
-• Créer à partir de photos fait un PDF des photos choisies, une par page, dans l'ordre choisi.
-• Organiser les pages : déplacez-les, tournez-les, insérez des pages blanches ou venues de PDF, d'images et de photos, sortez-en dans un fichier à part ou supprimez-les.
+• Créer à partir de photos fait un PDF des photos choisies, une par page, dans l’ordre choisi.
+• Organiser les pages : déplacez-les, tournez-les, insérez des pages blanches ou venues de PDF, d’images et de photos, sortez-en dans un fichier à part ou supprimez-les.
 • Scindez un document en fichiers de quelques pages.
 
 CAVIARDER ET PROTÉGER
-• Encadrez ce qui doit disparaître, puis Appliquer les caviardages : les mots sous les cadres quittent le fichier, ils ne sont pas seulement cachés.
-• Choisissez, changez ou retirez le mot de passe qui ouvre un fichier, et réservez l'impression, la copie et les modifications à qui possède un second mot de passe.
+• Encadrez ce qui doit disparaître, puis Appliquer les caviardages : les mots sous les cadres quittent le fichier, ils ne sont pas seulement cachés.
+• Choisissez, changez ou retirez le mot de passe qui ouvre un fichier, et réservez l’impression, la copie et les modifications à qui possède un second mot de passe.
 
 LIRE
 • Vignettes, signets et commentaires, dans une colonne à côté de la page sur iPad. Ajoutez vos propres signets.
-• Rechercher donne la liste des résultats, chacun avec les mots qui l'entourent.
+• Rechercher donne la liste des résultats, chacun avec les mots qui l’entourent.
 • Pages sombres affiche le texte clair sur fond sombre, pour lire le soir.
-• Chaque fichier se rouvre à la page où vous l'aviez laissé. Folio enregistre au fur et à mesure, et Enregistrer une copie en met une dans le dossier de votre choix.
-• Envoyez la page affichée sous forme d'image, pour une messagerie.
+• Chaque fichier se rouvre à la page où vous l’aviez laissé. Folio enregistre au fur et à mesure, et Enregistrer une copie en met une dans le dossier de votre choix.
+• Envoyez la page affichée sous forme d’image, pour une messagerie.
+• Outils › Définir comme app PDF par défaut montre comment ouvrir dans Folio les PDF touchés dans Fichiers.
 
 CONFIDENTIEL
-• Folio ne recueille rien et n'établit aucune connexion. Vos fichiers restent où vous les gardez : sur votre appareil, dans iCloud Drive ou ailleurs dans Fichiers.
+• Folio ne recueille rien et n’établit aucune connexion. Vos fichiers restent où vous les gardez : sur votre appareil, dans iCloud Drive ou ailleurs dans Fichiers.
 
-Folio parle français, anglais et chinois simplifié, selon la langue de votre appareil. Il est gratuit, son code est public, et il existe aussi sur Mac.
+Folio parle français, anglais et chinois simplifié, selon la langue de votre appareil. Sur iPad, le clavier sert aussi : ⌘F recherche, ⌘Z annule et ⌘P imprime.
+
+Folio est gratuit et open source, et il existe aussi sur Mac.
 
 ## The listing in Chinese
 
@@ -196,7 +199,7 @@ Folio parle français, anglais et chinois simplifié, selon la langue de votre a
 • “查找”会列出每一处结果和前后的文字，点一下即可跳转。
 • “深色页面”让纸张变暗、文字变亮，适合夜间阅读。
 • 可以添加自己的书签。
-• “拼合标记”把标记和填好的表单变成页面的一部分，别人无法移动或删除。
+• “拼合标记”把标记和填好的表单变成页面的一部分，别人无法移动或删除。附注保持不变。
 • “减小文件大小”让很大的扫描件也便于发送。
 
 修复
@@ -212,14 +215,14 @@ Folio 是适用于 iPhone 和 iPad 的 PDF 编辑器。无需账户，无需订�
 
 与原文一致的文字
 • 选择“文本框”工具，点一下页面就能打字。文字会采用旁边文字的字体、大小和颜色，看起来就像原本写在文件里。
-• “日期”工具会在您点的那一行旁边写上当天日期，字体与该行相同。
+• “日期”工具会在你点的那一行旁边写上当天日期，字体与该行相同。
 • 可以直接在一行文字上改写，也可以填写 PDF 表单。
 
 签名与盖章
 • 点文稿底部的“签名”，再点要签名的位置。签名和姓名缩写只需手写或键入一次，也可以从照片中提取。
 • 手写和键入的签名以矢量轮廓存储，放多大都清晰，在其他 PDF 应用里也一样。
 • 把公司印章盖在白纸上拍张照，“印章”工具就能像盖真章一样放到页面上，颜色不变。
-• “添加到每一页”可以一次给合同的每一页签上姓名缩写。
+• “添加到每一页”可以一次给合同的每一页签上姓名缩写，或给发票的每一页盖章。
 • “拼合标记”把标记变成页面的一部分，别人无法移动或删除。
 
 标注
@@ -228,13 +231,13 @@ Folio 是适用于 iPhone 和 iPad 的 PDF 编辑器。无需账户，无需订�
 • 点一下标记即可拖动，拖动它的角可以调整大小，也可以换颜色或删除。每一步都能撤销。
 
 扫描
-• “扫描文稿”用相机把纸张变成 PDF。Folio 会找到纸边，等您拿稳后自动拍摄，最高 1200 万像素，并把页面拉正成纸张的真实形状。
+• “扫描文稿”用相机把纸张变成 PDF。Folio 会找到纸边，等你拿稳后自动拍摄，最高 1200 万像素，并把页面拉正成纸张的真实形状。
 • 即使有阴影，纸也是白的，字迹清晰浓黑。可选彩色、灰度或黑白，也可以保留原照片。
 • Folio 在设备上识别文字，支持中文、英文、法文等多种语言，可以查找、选择和拷贝。收到的扫描件，用“识别文本”也能做到。
 • “减小文件大小”让很大的扫描件用移动数据也能发送。
 
 页面
-• “从照片创建”把所选照片做成 PDF，每张一页，按您选择的顺序排列。
+• “从照片创建”把所选照片做成 PDF，每张一页，按你选择的顺序排列。
 • “整理页面”：拖动调整顺序、旋转、插入空白页，或插入来自 PDF、图片和照片的页面，提取成单独的文件，或者删除。
 • 把一个文稿拆分成几个文件。
 
@@ -248,11 +251,14 @@ Folio 是适用于 iPhone 和 iPad 的 PDF 编辑器。无需账户，无需订�
 • “深色页面”让纸张变暗、文字变亮，适合夜间阅读。
 • 每个文件都会回到上次看的那一页。Folio 随时存储更改，“存储副本”可以把副本放到任何文件夹。
 • 把当前页面作为图片发送到聊天应用。
+• “工具”›“设为默认 PDF 应用”会说明如何让“文件”中点开的 PDF 用 Folio 打开。
 
 隐私
-• Folio 不收集任何信息，也不连接网络。文件留在您存放的地方：设备上、iCloud 云盘或“文件”里的其他位置。
+• Folio 不收集任何信息，也不连接网络。文件留在你存放的地方：设备上、iCloud 云盘或“文件”里的其他位置。
 
-Folio 会跟随设备语言，支持简体中文、英文和法文。它免费，源代码公开，另有 Mac 版。
+Folio 会跟随设备语言，支持简体中文、英文和法文。在 iPad 上也可以使用键盘：⌘F 查找，⌘Z 撤销，⌘P 打印。
+
+Folio 免费且开源，另有 Mac 版。
 
 ## App Store Connect's questions
 
