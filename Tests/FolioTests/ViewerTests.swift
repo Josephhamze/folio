@@ -66,6 +66,19 @@ final class ViewerTests: XCTestCase {
         XCTAssertEqual(viewer.pane, .thumbnails)
     }
 
+    /// A PDF made on a Mac says 工 is the radical that looks the same, ⼯, and PDFKit tells the two apart.
+    func testFindsChineseWordsAsAMacWritesThem() throws {
+        let font = try XCTUnwrap(NSFont(name: "PingFangSC-Regular", size: 14))
+        let doc = FolioDocument(pdf: makePDF(styled: [[NSAttributedString(string: "工具当天放回工具房。", attributes: [.font: font])]]))
+        XCTAssertTrue(doc.pages[0].string?.contains("\u{2F2F}具") == true, doc.pages[0].string ?? "")
+        let viewer = Viewer(doc: doc)
+        viewer.canvas.document = doc.pdf
+        find("工具", in: viewer)
+        XCTAssertEqual(viewer.matches.count, 2)
+        find("工具房", in: viewer)
+        XCTAssertEqual(viewer.matches.count, 1)
+    }
+
     func testTargetPagesFollowTheMode() {
         let viewer = Viewer(doc: FolioDocument(pdf: makePDF([["A"], ["B"], ["C"]])))
         viewer.canvas.document = viewer.doc.pdf

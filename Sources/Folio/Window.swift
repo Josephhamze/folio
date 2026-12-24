@@ -134,7 +134,7 @@ final class Viewer {
             found(finder.matches)
         }
         (self.finder, doc.pdf.delegate) = (finder, finder)
-        doc.pdf.beginFindString(query, withOptions: .caseInsensitive)
+        doc.pdf.beginFindStrings(query == query.inRadicals ? [query] : [query, query.inRadicals], withOptions: .caseInsensitive)
     }
 
     private func found(_ new: [PDFSelection]) {
@@ -1063,6 +1063,17 @@ struct Bookmarks: View {
             ContentUnavailableView("No Bookmarks", systemImage: "bookmark")
         }
     }
+}
+
+private extension String {
+    /// The words as a PDF made on a Mac or iPhone holds them. A Chinese font draws 工 and the radical ⼯ with one shape, which
+    /// the file then says is the radical, and PDFKit tells the two apart: looking for 工具 found nothing.
+    var inRadicals: String { String(map { Self.radicals[$0] ?? $0 }) }
+
+    private static let radicals = Dictionary(uniqueKeysWithValues: (0x2F00...0x2FD5).map { code in
+        let radical = String(UnicodeScalar(code)!)
+        return (Character(radical.precomposedStringWithCompatibilityMapping), Character(radical))
+    })
 }
 
 /// Collects what PDFKit finds as it looks through a file, and says when it's done.
