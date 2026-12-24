@@ -753,12 +753,22 @@ struct DocumentView: View {
                 Button("Markup", systemImage: "pencil.tip.crop.circle") { viewer.markingUp = true }
                     .buttonStyle(Tile())
                     .glassEffect()
-                Button("Sign", systemImage: "signature") { viewer.pick(.sign) }
-                    .buttonStyle(.glassProminent)
-                    .controlSize(.large)
+                // Its word goes where there's no room for it, as on an iPhone in French from page 10 on: it broke in three.
+                ViewThatFits(in: .horizontal) {
+                    sign.labelStyle(.titleAndIcon)
+                    sign.labelStyle(.iconOnly)
+                }
+                .layoutPriority(1)
             }
             .disabled(!viewer.isIdle)
         }
+    }
+
+    private var sign: some View {
+        Button("Sign", systemImage: "signature") { viewer.pick(.sign) }
+            .buttonStyle(.glassProminent)
+            .controlSize(.large)
+            .lineLimit(1)
     }
 
     /// Find's field, over what it found, which the bar over the pages counts and steps through. Cancel puts it away.
@@ -1168,7 +1178,7 @@ struct CommentRow: View {
         if viewer.comment?.note === annotation { viewer.comment = nil }
     }
 
-    static let symbols = ["Text": "note.text", "FreeText": "textformat", "Highlight": "highlighter", "Underline": "underline",
+    static let symbols = ["Text": "note.text", "FreeText": "character.textbox", "Highlight": "highlighter", "Underline": "underline",
                           "StrikeOut": "strikethrough", "Square": "rectangle", "Circle": "circle", "Line": "line.diagonal",
                           "Ink": "pencil.tip"]
 }

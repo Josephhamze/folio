@@ -38,7 +38,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .underline: "underline"
         case .strike: "strikethrough"
         case .note: "note.text"
-        case .text: "textformat"
+        case .text: "character.textbox"
         case .rect: "rectangle"
         case .oval: "circle"
         case .line: "line.diagonal"
